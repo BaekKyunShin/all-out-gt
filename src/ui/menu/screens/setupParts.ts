@@ -5,7 +5,7 @@ import { TRACK_MAP_H, cells, segmented, trackHead, type Choice, type PickHandle 
 import { TIME_CHOICES, WEATHER_CHOICES, type Cell } from '../model';
 import { frame } from './common';
 import { icon, type IconName } from './setupIcons';
-import { trackFactCells, trackHeadData, weatherEffect } from './setupModel';
+import { shortTrackName, trackFactCells, trackHeadData, weatherEffect } from './setupModel';
 
 /**
  * 레이스 설정 화면들(레이스 · 기록 도전 — setup.ts, 친구 방 — roomSetup.ts)이 같이 쓰는 틀과 줄.
@@ -61,7 +61,7 @@ export function setupFrame(root: HTMLElement, title: string): SetupFrame {
 export function trackPick(body: Element, tracks: readonly TrackDef[], value: string, onChange: (id: string) => void): PickHandle<string> {
   const line = h('div', 'mn-setup__circuits k-enter');
   body.prepend(line);
-  const pick = segmented(line, { label: '트랙', cls: 'mn-setup__tracks', choices: tracks.map((t) => ({ value: t.id, label: t.name.ko.replace(/ 서킷$/, '') })), value, onChange });
+  const pick = segmented(line, { label: '트랙', cls: 'mn-setup__tracks', choices: tracks.map((t) => ({ value: t.id, label: shortTrackName(t.name.ko) })), value, onChange });
   pick.options.forEach((opt, i) => opt.setAttribute('aria-label', tracks[i]!.name.ko));
   return pick;
 }

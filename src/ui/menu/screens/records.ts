@@ -16,7 +16,7 @@ import { challengeCells, type ChallengeCell } from './challengeModel';
 import { MOVE_V, backPrompt, boardKey, boardPrompt, frame, isSelectKey, watchRecordsLoad } from './common';
 import { recordsBoardCourse } from './leaderboardModel';
 import { CAREER_K, careerStats, recordEntries, type RecordEntry, type Stat } from './recordsModel';
-import { trackHeadData } from './setupModel';
+import { shortTrackName, trackHeadData } from './setupModel';
 
 /** 기록 도전 기록이 없을 때(로그인 전 — 계정 사본이 없다) 쓰는 빈 저장소. */
 const NO_GHOSTS: Pick<GhostStore, 'slot'> = { slot: () => undefined };
@@ -35,14 +35,17 @@ function statCells(parent: Element, stats: readonly Stat[], cls: string): HTMLEl
   return row;
 }
 
-/** 머리 오른쪽의 랩: 이름표 「레이스」 + 숫자 자리(아래 줄의 「기록 도전」과 짝 — 두 기록이 다른 까닭을 이름표가 말한다). */
+/** 머리 오른쪽의 랩: 이름표 「싱글 레이스」(메인 메뉴의 이름) + 숫자 자리(아래 줄의 「기록 도전」과 짝 — 두 기록이 다른 까닭을 이름표가 말한다). */
 function lapLine(end: Element): HTMLElement {
   const line = h('div', 'mn-record__lapline', end);
-  h('span', 'mn-record__lap-k', line, CAREER_K.races);
+  h('span', 'mn-record__lap-k', line, '싱글 레이스');
   return line;
 }
 
-/** 트랙 칸의 머리: 왼쪽에 지도 + 이름(info — 그 아래에 차와 조건을 잇는다), 오른쪽 끝에 랩이나 버튼(end). 지금은 없는 트랙이면 지도 없이 이름만. */
+/**
+ * 트랙 칸의 머리: 왼쪽에 지도 + 이름(info — 그 아래에 차와 조건을 잇는다), 오른쪽 끝에 랩이나 버튼(end). 지금은 없는 트랙이면 지도 없이 이름만.
+ * 이름은 랜딩의 내 기록 표처럼 「서킷」을 뗀다 — 붙이면 작은 창에서 「싱글 레이스」에 닿는다.
+ */
 function recordHead(sec: Element, e: RecordEntry): { info: HTMLElement; end: HTMLElement } {
   const head = h('div', 'mn-record__head', sec);
   const track = trackById(e.trackId);
@@ -50,11 +53,11 @@ function recordHead(sec: Element, e: RecordEntry): { info: HTMLElement; end: HTM
   if (track) {
     const { name, map } = trackHeadData(track, TRACK_MAP_H.sm);
     const top = trackHead(head);
-    top.set({ name, map });
+    top.set({ name: shortTrackName(name), map });
     info = top.info;
   } else {
     info = h('div', 'k-track__info', head);
-    h('div', 'k-track__name', info, e.track);
+    h('div', 'k-track__name', info, shortTrackName(e.track));
   }
   return { info, end: h('div', 'mn-record__lap', head) };
 }
@@ -133,7 +136,7 @@ function challengeRow(parent: Element, trackId: string, track: string, list: rea
 }
 
 /**
- * 트랙 한 칸: 지도 · 이름 · 그 랩을 낸 차 · 조건 | 「레이스」 최고 랩(가장 큰 숫자) · 차 그림 → 기록 도전 줄.
+ * 트랙 한 칸: 지도 · 이름 · 그 랩을 낸 차 · 조건 | 「싱글 레이스」 최고 랩(가장 큰 숫자) · 차 그림 → 기록 도전 줄.
  * 레이스 기록이 없으면 이름 아래에 그렇다는 한 줄, 랩 자리에 그리로 가는 버튼(race).
  * 네 서킷과 통산이 1080p와 흔한 노트북 창(1536×864부터)에서 스크롤 없이 한 화면에 들어가는 높이다(records.browser.test).
  * 그래서 기록이 아닌 것(영문 이름 · 길이 · 평균 속도)은 두지 않는다.
@@ -144,8 +147,8 @@ function recordSection(parent: Element, e: RecordEntry, race: () => void, challe
   const { info, end } = recordHead(sec, e);
 
   if (!e.car) {
-    // 아래 기록 도전 줄에는 기록이 있을 수 있다: 비어 있는 것은 레이스 기록이라고 밝힌다.
-    h('p', 'mn-record__lead', info, '아직 레이스 기록이 없습니다');
+    // 아래 기록 도전 줄에는 기록이 있을 수 있다: 비어 있는 것은 싱글 레이스 기록이라고 밝힌다.
+    h('p', 'mn-record__lead', info, '싱글 레이스 기록이 없습니다');
     button(end, '레이스 설정으로', race).classList.add('mn-record__race');
     challenge(sec);
     return;
