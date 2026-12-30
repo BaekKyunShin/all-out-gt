@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../data/cars';
+import { DRIVERS } from '../data/drivers';
 import { TEAMS } from '../data/teams';
 import { LINEUP, colorDistance, lineupFrom, rivalLineup, rivalSpecs, shuffled } from './lineup';
 
@@ -41,11 +42,13 @@ describe('상대 차종 고르기', () => {
 
 describe('상대 드라이버 배정', () => {
   it('상대 수만큼, 서로 다른 드라이버·서로 다른 팀으로 채운다', () => {
-    for (const count of [0, 3, 5, 7]) {
-      const lineup = rivalLineup(P911, count, 7);
-      expect(lineup).toHaveLength(count);
-      expect(new Set(lineup.map((e) => e.driver.tag)).size).toBe(count);
-      expect(new Set(lineup.map((e) => e.team.code)).size).toBe(count);
+    for (const seed of SEEDS) {
+      for (const count of [0, 3, 5, 7]) {
+        const lineup = rivalLineup(P911, count, seed);
+        expect(lineup).toHaveLength(count);
+        expect(new Set(lineup.map((e) => e.driver.tag)).size).toBe(count);
+        expect(new Set(lineup.map((e) => e.team.code)).size, `시드 ${seed}`).toBe(count);
+      }
     }
   });
 
@@ -86,9 +89,17 @@ describe('상대 드라이버 배정', () => {
     expect(colorDistance(0xc8102e, 0x00a19c)).toBeGreaterThan(LINEUP.minPaintDistance);
   });
 
-  it('명단보다 많은 상대를 달라고 해도 깨지지 않는다(드라이버가 다시 나온다)', () => {
-    const lineup = rivalLineup(P911, 14, 7);
-    expect(lineup).toHaveLength(14);
+  it('같은 팀이라도 시드마다 다른 사람이 나온다', () => {
+    const met = new Map<string, Set<string>>();
+    for (let seed = 0; seed < 60; seed++) for (const e of rivalLineup(P911, 7, seed)) met.set(e.team.code, (met.get(e.team.code) ?? new Set()).add(e.driver.tag));
+    for (const t of TEAMS) expect(met.get(t.code)?.size, t.code).toBe(3);
+  });
+
+  it('팀보다 많은 상대를 달라고 하면 같은 팀의 다른 사람이 나오고, 명단보다 많아도 깨지지 않는다', () => {
+    const lineup = rivalLineup(P911, DRIVERS.length + 5, 7);
+    expect(new Set(lineup.slice(0, TEAMS.length).map((e) => e.team.code)).size).toBe(TEAMS.length);
+    expect(new Set(lineup.slice(0, DRIVERS.length).map((e) => e.driver.tag)).size).toBe(DRIVERS.length);
+    expect(lineup).toHaveLength(DRIVERS.length + 5);
     for (const e of lineup) expect(e.driver).toBeDefined();
   });
 

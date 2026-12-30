@@ -361,8 +361,8 @@ describe('HUD 출발 신호등·결과표', () => {
   it('결과표의 열이 줄마다 같은 자리에 선다: 드라이버 칸·차 칸·띠가 내 줄과 상대 줄에서 어긋나지 않는다', () => {
     hud.showResults(
       [
-        { position: 1, name: 'Porsche Taycan Turbo GT', driver: 'M. Tarsik', color: '#00a19c', timeMs: 81_989, bestLapMs: 81_981, isPlayer: false },
-        { position: 2, name: 'Audi R8 V10 performance', driver: 'P. Lashari', color: '#5b2a86', timeMs: 85_189, bestLapMs: 85_154, isPlayer: false },
+        { position: 1, name: 'Porsche Taycan Turbo GT', driver: 'K. Carter', color: '#00a19c', timeMs: 81_989, bestLapMs: 81_981, isPlayer: false },
+        { position: 2, name: 'Audi R8 V10 performance', driver: 'B. Mitchell', color: '#5b2a86', timeMs: 85_189, bestLapMs: 85_154, isPlayer: false },
         { position: 3, name: 'Nissan GT-R NISMO', driver: 'O. Fairlight', color: '#1f7a3a', timeMs: 85_722, bestLapMs: 85_603, isPlayer: false },
         { position: 4, name: 'Porsche 911 GT3 RS', timeMs: 86_256, bestLapMs: 86_243, isPlayer: true },
       ],

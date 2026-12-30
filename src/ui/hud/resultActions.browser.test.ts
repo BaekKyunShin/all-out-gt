@@ -20,7 +20,7 @@ const ACTIONS = (key: string, action = vi.fn()): Prompt[] => [
 const ROWS: ResultRow[] = Array.from({ length: 8 }, (_, i) => ({
   position: i + 1,
   name: 'Mercedes-AMG GT Black Series',
-  driver: 'M. Tarsik',
+  driver: 'K. Carter',
   color: '#17a398',
   timeMs: 59_662 + i * 700,
   bestLapMs: 59_000 + i * 90,

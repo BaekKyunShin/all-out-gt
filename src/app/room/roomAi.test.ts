@@ -76,16 +76,16 @@ describe('방의 AI가 타는 차', () => {
 it('배정이 바뀌면 ROOM_RULES를 올리고 이 값을 고친다', () => {
   const all = hashString(CODES.flatMap((code) => CLASSES.flatMap((c) => crew(code, c).map(brief))).join());
   expect({ rules: ROOM_RULES, all, sample: crew('482913', 'S').map(brief) }).toEqual({
-    rules: 6,
-    all: 361733968,
+    rules: 7,
+    all: 1134108230,
     sample: [
       'FAI bugatti-chiron-super-sport #1f7a3a',
-      'WRE ferrari-812-competizione #2aa8e0',
-      'LAS mclaren-720s #5b2a86',
-      'HAL lamborghini-aventador-svj #0b3d91',
-      'DUN mercedes-amg-gt-black-series #ff8a00',
-      'QUE lamborghini-aventador-svj #ffcc00',
-      'GRA mercedes-amg-gt-black-series #c9ced6',
+      'BAK ferrari-812-competizione #2aa8e0',
+      'MIT mclaren-720s #5b2a86',
+      'DAH lamborghini-aventador-svj #0b3d91',
+      'COO mercedes-amg-gt-black-series #ff8a00',
+      'CAS lamborghini-aventador-svj #ffcc00',
+      'STE mercedes-amg-gt-black-series #c9ced6',
     ],
   });
 });

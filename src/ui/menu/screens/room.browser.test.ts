@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { DRIVERS } from '../../../data/drivers';
 import { CLOSE } from '../../../online/room/protocol';
 import type { RoomView, SeatView } from '../../../online/room/protocol';
 import { worstContrast } from '../../kit/plateTestKit';
@@ -367,6 +368,21 @@ describe('누르기', () => {
     expect(rows()).toHaveLength(2);
     expect(m.focused()!.textContent).toBe('차 바꾸기');
   });
+});
+
+it.each([[1280, 720], [1920, 1080], [960, 640]])('AI의 이름은 누가 나와도 잘리지 않는다(%i×%i)', async (w, h) => {
+  await page.viewport(w, h);
+  await enter(mine([me()], { ai: [0, 1, 2, 3, 4, 5, 6] }));
+  const met = new Set<string>(), cutOff = new Set<string>();
+  for (let n = 0; n < 40; n++) {
+    say(mine([me()], { code: String(n * 16_661 + 7).padStart(6, '0'), ai: [0, 1, 2, 3, 4, 5, 6] }));
+    for (const el of m.$$('.rm-seat__nick').slice(1)) {
+      met.add(el.textContent!);
+      if (el.scrollWidth > el.clientWidth) cutOff.add(el.textContent!);
+    }
+  }
+  expect([...met].sort()).toEqual(DRIVERS.map((d) => d.name).sort());
+  expect([...cutOff]).toEqual([]);
 });
 
 describe('방향키', () => {

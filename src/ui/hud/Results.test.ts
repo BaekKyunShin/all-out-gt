@@ -40,11 +40,11 @@ describe('결과표 줄의 열 — resultCells', () => {
 
   it('상대에게 드라이버 정보가 있으면 모든 줄이 같은 열 구조다: 내 줄도 드라이버 칸("나") + 차 칸', () => {
     const cells = resultCells([
-      row({ name: 'Porsche Taycan Turbo GT', driver: 'M. Tarsik', tag: 'TAR', color: '#00a19c' }),
+      row({ name: 'Porsche Taycan Turbo GT', driver: 'K. Carter', tag: 'CAR', color: '#00a19c' }),
       row({ name: 'Porsche 911 GT3 RS', color: '#123456', isPlayer: true }),
     ]);
     expect(cells).toEqual([
-      { driver: 'M. Tarsik', car: 'Porsche Taycan Turbo GT', stripe: '#00a19c' },
+      { driver: 'K. Carter', car: 'Porsche Taycan Turbo GT', stripe: '#00a19c' },
       // 내 줄의 띠는 팀 색이 아니다(흰 판에 맞는 색을 CSS가 칠한다).
       { driver: '나', car: 'Porsche 911 GT3 RS', stripe: '' },
     ]);

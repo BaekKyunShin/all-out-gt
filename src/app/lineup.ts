@@ -60,17 +60,15 @@ export function colorDistance(a: number, b: number): number {
   return Math.sqrt((2 + mean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - mean) / 256) * db * db);
 }
 
-interface Seat {
-  driver: Driver;
+interface Livery {
   team: Team;
   paint: number;
   color: string;
 }
 
-function seatOf(driver: Driver): Seat {
-  const team = TEAMS.find((t) => t.code === driver.team) ?? TEAMS[0]!;
+function liveryOf(team: Team): Livery {
   const color = liveryColor(team);
-  return { driver, team, color, paint: parseInt(color.slice(1), 16) };
+  return { team, color, paint: parseInt(color.slice(1), 16) };
 }
 
 /** 섞은 사본. */
@@ -94,25 +92,31 @@ export function rivalLineup(player: CarSpec, count: number, seed: number): Rival
 }
 
 /**
- * 차종 목록에서 뽑은 차에 드라이버를 시드로 결정론적으로 붙인다. 드라이버·팀은 서로 겹치지 않고,
- * 같은 차종이 여러 대면 팀 색이 뚜렷이 다른 드라이버를 앉힌다. 앞에서부터 정하므로 대수를 바꿔도 앞 자리는 그대로다.
+ * 차종 목록에서 뽑은 차에 팀과 드라이버를 시드로 결정론적으로 붙인다. 팀은 서로 겹치지 않고(한 판에 팀마다 한 명 — 차 색으로 상대를 가린다),
+ * 같은 차종이 여러 대면 팀 색이 뚜렷이 다른 팀을 앉힌다. 앞에서부터 정하므로 대수를 바꿔도 앞 자리는 그대로다.
  */
 export function lineupFrom(pool: readonly CarSpec[], count: number, seed: number): RivalEntry[] {
   const specs = drawSpecs(pool, count, seed);
   // 차 고르기와 다른 난수열(차 고르는 순서를 건드리지 않는다).
-  const order = mix(DRIVERS.map(seatOf), createRng(seed + 101));
+  const order = mix(TEAMS.map(liveryOf), createRng(seed + 101));
+  // 팀에서 누가 나올지도 다른 난수열이다: 명단을 고쳐도 팀 색 차례는 그대로다.
+  const rng = createRng(seed + 307);
+  const crews = new Map(TEAMS.map((t) => [t.code, mix(DRIVERS.filter((d) => d.team === t.code), rng)]));
   const free = [...order];
   const used = new Map<string, number[]>();
   return specs.map((spec) => {
     if (free.length === 0) free.push(...order);
     const taken = used.get(spec.id) ?? [];
     // 같은 차종이 이미 쓴 색들과 가장 가까운 거리.
-    const apart = (s: Seat): number => taken.reduce((min, p) => Math.min(min, colorDistance(p, s.paint)), Infinity);
-    let at = free.findIndex((s) => apart(s) >= LINEUP.minPaintDistance);
+    const apart = (l: Livery): number => taken.reduce((min, p) => Math.min(min, colorDistance(p, l.paint)), Infinity);
+    let at = free.findIndex((l) => apart(l) >= LINEUP.minPaintDistance);
     // 넉넉히 다른 색이 남지 않았으면 그중 가장 다른 색.
-    if (at < 0) at = free.reduce((best, s, i) => (apart(s) > apart(free[best]!) ? i : best), 0);
-    const seat = free.splice(at, 1)[0]!;
-    used.set(spec.id, [...taken, seat.paint]);
-    return { spec, ...seat };
+    if (at < 0) at = free.reduce((best, l, i) => (apart(l) > apart(free[best]!) ? i : best), 0);
+    const livery = free.splice(at, 1)[0]!;
+    used.set(spec.id, [...taken, livery.paint]);
+    // 팀이 한 바퀴 돌아 다시 나오면 그 팀의 다음 사람이다.
+    const crew = crews.get(livery.team.code)!, driver = crew.shift()!;
+    crew.push(driver);
+    return { spec, driver, ...livery };
   });
 }
