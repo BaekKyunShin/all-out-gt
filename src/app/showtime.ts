@@ -2,6 +2,7 @@ import { clamp, lerp, smoothstep } from '../core/math';
 import { INTRO_DURATION } from '../render/camera/cinematic';
 import type { RacePhase } from '../sim/race/session';
 import type { HintLayout } from '../ui/hud/ControlsHint';
+import type { Lost } from './lostWatch';
 
 /**
  * 레이스 연출 단계: 출발 전 시네마틱(intro) → 신호등 카운트다운(grid) → 경주(race) → 결승 슬로모션(finish) → 결과표(results).
@@ -90,16 +91,22 @@ export interface HintState {
   quiet?: boolean;
   /** 친구 방: 카운트다운에도 아래 자리에 두고, 내 판이 끝나면 걷는다. */
   room?: boolean;
+  /** 막혔거나 거꾸로 달리는 중(LostWatch). */
+  lost?: Lost;
+  /** 아직 한 번도 ↑를 누르지 않았다(LostWatch). */
+  idle?: boolean;
 }
 
 /**
- * 조작 안내: 매 레이스의 카운트다운 동안은 가운데에 크게, 출발하면 아래로 내려가 몇 초 더(SHOW.hintAfterGo).
+ * 조작 안내: 매 레이스의 카운트다운 동안은 가운데에 크게, 출발하면 아래로 내려가 몇 초 더(SHOW.hintAfterGo — ↑를 한 번도 누르지 않은 사람에게는 누를 때까지).
  * 친구 방은 처음부터 아래다 — 가운데의 큰 판은 옆에 선 친구들의 이름표를 가린다.
  * 조용한 판은 저절로 띄우지 않는다. H로 직접 켜고 끈 값이 우선(켜 두면 카운트다운에는 크게, 달리는 중에는 아래).
+ * 달리다 막혔거나 거꾸로 가면 그때 누를 키만 — 꺼 두었어도 보인다(나올 길을 모르면 레이스를 통째로 잃는다).
  */
 export function hintLayout(s: HintState): HintLayout {
   if (s.room && (s.phase === 'finish' || s.phase === 'results')) return 'off';
-  const on = s.manual ?? (!s.quiet && (s.phase === 'grid' || (s.phase === 'race' && s.sinceGo < SHOW.hintAfterGo)));
+  if (s.lost && s.phase === 'race') return s.lost;
+  const on = s.manual ?? (!s.quiet && (s.phase === 'grid' || (s.phase === 'race' && (s.sinceGo < SHOW.hintAfterGo || s.idle === true))));
   if (!on) return 'off';
   return s.phase === 'grid' && !s.room ? 'big' : 'normal';
 }

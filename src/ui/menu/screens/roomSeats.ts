@@ -1,10 +1,10 @@
 import '../../online/aiChip.css';
-import { carThumbUrl } from '../../../data/carThumbs';
 import { h } from '../../kit/dom';
 import { focusable } from '../../kit/parts';
 import { keycap } from '../../kit/promptBar';
 import { check, crown } from '../../online/roomMarks';
 import { LOBBY_TEXT, rowLabel, type LobbyFocus, type LobbyRow } from '../../online/roomModel';
+import { carPicture, type CarPicture } from '../carPicture';
 import { painter } from './common';
 
 /** 대기실 목록의 줄: [닉네임 · 우승 n번] [차 · 등급 칩] [상태]. 무엇을 쓸지는 LobbyRow가 다 정한다. */
@@ -67,12 +67,20 @@ function seatEl(row: LobbyRow, press: (key: LobbyFocus) => void): SeatEl {
     h('span', 'rm-seat__nick', who, nick);
     if (wins !== null) mixedNum(h('span', 'rm-seat__wins', who), '우승', String(wins), '번');
   });
-  const drawRide = painter(({ carId, carName, carClass }: Pick<LobbyRow, 'carId' | 'carName' | 'carClass'>) => {
-    ride.replaceChildren();
-    if (carName !== null) {
-      const thumb = h('img', 'rm-seat__car', ride);
-      thumb.src = carThumbUrl(carId);
-      thumb.alt = carName;
+  let picture: CarPicture | undefined;
+  const drawRide = painter(({ carId, carName, carClass, paint }: Pick<LobbyRow, 'carId' | 'carName' | 'carClass' | 'paint'>) => {
+    ride.querySelector('.rm-cls')?.remove();
+    if (carName === null) {
+      picture?.el.remove();
+      picture = undefined;
+    } else {
+      // 차나 색만 바뀌면 같은 그림을 고친다: 새 그림이 다 될 때까지 앞 그림이 남는다
+      if (!picture) {
+        picture = carPicture(ride, 'rm-seat__car');
+        picture.el.setAttribute('role', 'img');
+      }
+      picture.el.setAttribute('aria-label', carName);
+      picture.set(carId, paint ?? undefined);
     }
     if (carClass !== null) h('span', 'rm-cls', ride, carClass);
   });
@@ -99,7 +107,7 @@ function seatEl(row: LobbyRow, press: (key: LobbyFocus) => void): SeatEl {
     draw(r) {
       for (const [cls, on] of Object.entries({ 'is-me': r.me, 'is-ai': r.ai, 'is-dim': !r.lit, 'is-armed': r.armed, 'is-called': r.called })) el.classList.toggle(cls, on);
       drawWho({ ai: r.ai, nick: r.nick, wins: r.wins, color: r.color });
-      drawRide({ carId: r.carId, carName: r.carName, carClass: r.carClass });
+      drawRide({ carId: r.carId, carName: r.carName, carClass: r.carClass, paint: r.paint });
       drawState({ state: r.state, host: r.host, text: r.text, lap: r.lap });
       drawAct({ label: rowLabel(r), act: r.act, armed: r.armed });
     },

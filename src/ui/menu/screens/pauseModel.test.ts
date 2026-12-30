@@ -8,7 +8,7 @@ const HINTS: readonly KeyHint[] = [
   { keys: ['↓'], label: '브레이크·후진' },
   { keys: ['←', '→'], label: '방향 전환' },
   { keys: ['Space'], label: '누르는 동안 드리프트' },
-  { keys: ['Shift'], label: '부스트' },
+  { keys: ['Shift'], label: '드리프트로 채우는 부스트' },
   { keys: ['C'], label: '시점 바꾸기' },
   { keys: ['R'], label: '트랙으로 복귀' },
   { keys: ['Esc'], label: '일시정지' },
@@ -24,7 +24,7 @@ describe('controlGroups — 조작 안내를 주행 키와 개발 키로 나눈�
     const groups = controlGroups(HINTS, false);
     expect(groups.map((g) => g.id)).toEqual(['drive']);
     expect(groups[0]!.label).toBe('주행 조작');
-    expect(groups[0]!.hints.map((h) => h.label)).toEqual(['가속', '브레이크·후진', '방향 전환', '누르는 동안 드리프트', '부스트', '시점 바꾸기', '트랙으로 복귀', '일시정지', '주행 중 조작 안내']);
+    expect(groups[0]!.hints.map((h) => h.label)).toEqual(['가속', '브레이크·후진', '방향 전환', '누르는 동안 드리프트', '드리프트로 채우는 부스트', '시점 바꾸기', '트랙으로 복귀', '일시정지', '주행 중 조작 안내']);
   });
 
   it('H(주행 중 조작 안내 켜고 끄기)는 플레이어 키다: 배포 빌드에서도 주행 묶음에 남는다', () => {
@@ -43,7 +43,7 @@ describe('controlGroups — 조작 안내를 주행 키와 개발 키로 나눈�
   });
 
   it('부스트 칸은 Shift 하나뿐이다(대체 키를 붙이지 않는다)', () => {
-    const boost = controlGroups(HINTS, false)[0]!.hints.find((h) => h.label === '부스트')!;
+    const boost = controlGroups(HINTS, false)[0]!.hints.find((h) => h.label.endsWith('부스트'))!;
     expect(boost.keys).toEqual(['Shift']);
   });
 
@@ -59,9 +59,9 @@ describe('controlGroups — 조작 안내를 주행 키와 개발 키로 나눈�
 
 describe('withRetry — 기록 도전의 조작 안내에 「다시 시작」 키를 넣는다', () => {
   it('「트랙으로 복귀」(R) 바로 뒤에(주행 중 조작 안내와 같은 자리), 원래 목록은 그대로', () => {
-    const out = withRetry(HINTS, 'delete');
+    const out = withRetry(HINTS, '⌫ delete');
     const r = out.findIndex((h) => h.keys[0] === 'R');
-    expect(out[r + 1]).toEqual({ keys: ['delete'], label: '다시 시작' });
+    expect(out[r + 1]).toEqual({ keys: ['⌫ delete'], label: '다시 시작' });
     expect(out).toHaveLength(HINTS.length + 1);
     expect(HINTS.some((h) => h.label === '다시 시작')).toBe(false);
     // 주행 묶음에 들어간다(개발 키가 아니다).

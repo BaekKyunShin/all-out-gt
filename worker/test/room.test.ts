@@ -443,9 +443,12 @@ describe('예산', () => {
 
   it('내보낸 사람이 문을 두드리고 게임 서버가 /peek을 되풀이해도 방의 몫은 줄지 않는다 — 하루 전체에만 센다', async () => {
     const host = await Guest.enter(1, code, 'create'), bad = await Guest.enter(2, code);
+    const tally = () => runInDurableObject(roomAt(code), (room) => structuredClone(room.tally.state));
+    const { requests: seated } = await tally();
     host.say({ t: 'kick', id: 2 });
     await bad.gone();
-    const tally = () => runInDurableObject(roomAt(code), (room) => structuredClone(room.tally.state));
+    // 내보낸 사람의 닫는 인사는 그 사람이 닫힌 것을 안 뒤에야 방에 닿는다: 말 하나와 인사 하나(1/20씩)를 다 셀 때까지 기다린다. 느린 기계에서는 아래 셈에 끼어든다
+    await until(async () => (await tally()).requests > seated + 0.099);
     await runInDurableObject(roomAt(code), (room) => { room.tally.state.requests = 14_995; });
     const { unsaid } = await tally(), again = await ticket(2, code);
     for (let k = 0; k < 10; k++) {

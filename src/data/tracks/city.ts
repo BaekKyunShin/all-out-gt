@@ -33,6 +33,7 @@ export const CITY_CIRCUIT: TrackDef = {
   laps: 3,
   startS: 330,
   scenery: { kind: 'city', zoning: 'city', overpass: CITY_OVERPASS },
+  cornerSigns: 'led',
   layout: {
     points: fillet.points,
     defaultWidth: 13,

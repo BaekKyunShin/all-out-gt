@@ -30,11 +30,12 @@ import {
   type CardField,
   type CardForm,
   type CardLock,
+  type CardStop,
   type NickCheck,
 } from '../src/ui/online/accountModel';
 
 export type LoginMode = 'signup' | 'login';
-export type { CardField };
+export type { CardField, CardStop };
 
 /** 창이 그릴 것 전부(게임 계정 카드의 AccountCardView에서 계정 지우기를 뺀 것). */
 export interface LoginView {
@@ -46,6 +47,8 @@ export interface LoginView {
   /** 비밀번호 칸을 한 번 떠났다(짧으면 그때 알린다). */
   passwordLeft: boolean;
   againLeft: boolean;
+  /** 「만 14세 이상입니다」에 표시했다(계정 만들기만). */
+  age: boolean;
   /** 보내는 중. */
   busy: boolean;
   /** 횟수 제한으로 기다리는 중(단추를 끈다). */
@@ -76,11 +79,13 @@ export interface LoginController {
   /** 칸의 글자가 바뀜. composing = 한글 조합 중(이때는 닉네임을 묻지 않는다 — 조합이 끝나면 한 번 더 composing=false로 부른다). */
   input(field: CardField, value: string, composing: boolean): void;
   leave(field: CardField): void;
-  /** Enter가 할 일(지금 칸에서): 보내기 · 옮겨 갈 칸 · 아무것도 아님(null). */
-  enterTarget(current?: CardField | 'submit'): CardField | 'submit' | null;
-  /** 처음 포커스할 칸(비어 있는 첫 칸). */
-  firstField(): CardField;
-  /** 연 뒤 무엇이든 쳤나(닉네임을 연 때와 다르게 · 비밀번호나 확인 칸에 글자) — 바깥 누르기로 닫지 않는다(친 것을 잃지 않게). */
+  /** 나이 확인의 표시를 바꾼다. */
+  setAge(on: boolean): void;
+  /** Enter가 할 일(지금 자리에서): 보내기 · 나이 확인에 표시('check') · 옮겨 갈 자리 · 아무것도 아님(null). */
+  enterTarget(current?: CardStop | 'submit'): CardStop | 'submit' | 'check' | null;
+  /** 처음 포커스할 자리(비어 있는 첫 칸). */
+  firstField(): CardStop;
+  /** 연 뒤 무엇이든 쳤나(닉네임을 연 때와 다르게 · 비밀번호나 확인 칸에 글자 · 나이 확인) — 바깥 누르기로 닫지 않는다(친 것을 잃지 않게). */
   touched(): boolean;
   submit(): Promise<SubmitOutcome>;
 }
@@ -93,6 +98,7 @@ const blank = (mode: LoginMode, nick: string): LoginView => ({
   again: '',
   passwordLeft: false,
   againLeft: false,
+  age: false,
   busy: false,
   locked: false,
 });
@@ -119,7 +125,7 @@ export function loginController(deps: LoginDeps): LoginController {
   /** 횟수 제한 잠금: 탭마다(이 페이지 동안 — 창을 닫았다 열어도 같은 한도면 그대로). */
   const locks: Partial<Record<LoginMode, CardLock>> = {};
 
-  const form = (): CardForm => ({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, busy: v.busy, locked: v.locked });
+  const form = (): CardForm => ({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, age: v.age, busy: v.busy, locked: v.locked });
   const render = (): void => {
     if (alive) deps.render(v);
   };
@@ -232,6 +238,10 @@ export function loginController(deps: LoginDeps): LoginController {
       if (field === 'again') v.againLeft = true;
       render();
     },
+    setAge(on) {
+      if (!v.busy) v.age = on;
+      render();
+    },
     enterTarget(current) {
       return enterTarget(form(), current);
     },
@@ -239,7 +249,7 @@ export function loginController(deps: LoginDeps): LoginController {
       return firstEmpty(form());
     },
     touched() {
-      return v.nick !== startNick || v.password !== '' || v.again !== '';
+      return v.nick !== startNick || v.password !== '' || v.again !== '' || v.age;
     },
     async submit() {
       if (!alive || v.busy || !canSubmit(form())) return 'ignored';

@@ -110,6 +110,12 @@ describe('openFirst — 처음 화면 열기', () => {
     }
   });
 
+  it('떠날 때의 자리가 있으면 그 항목에 포커스를 둔다(설정에서 품질을 바꾸고 돌아온 메인)', () => {
+    const show = vi.fn(), mark = { index: 4, count: 7 };
+    openFirst({ show, go: vi.fn(), openAccount: vi.fn() }, 'main', mark);
+    expect(show).toHaveBeenCalledExactlyOnceWith('main', mark);
+  });
+
   it('계정 화면(screen=account — 랜딩의 로그인 단추)은 메인 위에 로그인 탭으로(Esc로 메인)', () => {
     const menu = fakeMenu();
     openFirst(menu, 'account');
@@ -162,6 +168,15 @@ describe('launchRoute — 이번 실행을 여는 길', () => {
     }
   });
 
+  it('설정에서 품질을 바꿔 다시 열렸으면 주소가 무엇이든 메인의 떠날 때 자리로 돌아가고 표시를 지운다', () => {
+    for (const q of ['?track=city', '?room=482913', '?screen=account', '']) {
+      const s = new MemStorage();
+      markQuickStart(s, { main: { index: 4, count: 7 } });
+      expect(route(q, true, s), q).toEqual({ direct: false, quick: null, room: null, main: { index: 4, count: 7 } });
+      expect(s.map.has(QUICK_START_KEY)).toBe(false);
+    }
+  });
+
   it('바로 출발이면 주소의 방에 들어가지 않는다', () => {
     const s = new MemStorage();
     markQuickStart(s, 'race');
@@ -193,15 +208,15 @@ describe('launchFor', () => {
   it('메뉴로 시작하면 저장된 차 색으로 배경 차를 칠한다(새로 고쳐도 차고에서 고른 색 그대로)', () => {
     const save = defaultSave();
     save.last.carId = 'lamborghini-aventador-svj';
-    save.last.paint = 0x2366c4;
+    save.paints = { 'lamborghini-aventador-svj': 0x2366c4, 'mazda-rx7': 0xb5121b };
     expect(launchFor(parseLaunchParams(''), false, save).paint).toBe(0x2366c4);
     // 색을 고른 적이 없으면 모델 원래 색
     expect(launchFor(parseLaunchParams(''), false, defaultSave()).paint).toBeUndefined();
   });
 
-  it('바로 달리면 차 색도 주소 그대로(저장된 색은 저장된 차의 것이라 쓰지 않는다)', () => {
+  it('바로 달리면 차 색도 주소 그대로(그 차에 저장된 색이 있어도)', () => {
     const save = defaultSave();
-    save.last.paint = 0x2366c4;
+    save.paints = { 'mazda-rx7': 0x2366c4 };
     expect(launchFor(parseLaunchParams('?car=mazda-rx7'), true, save).paint).toBeUndefined();
     expect(launchFor(parseLaunchParams('?car=mazda-rx7&paint=b5121b'), true, save).paint).toBe(0xb5121b);
   });

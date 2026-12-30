@@ -11,6 +11,7 @@ import { ChaseCamera } from '../render/camera/chase';
 import { buildCar } from '../render/car/buildCar';
 import { fetchGhostModel } from '../render/car/ghostCar';
 import { KEY } from '../sim/room/keys';
+import { testGhosts } from '../save/ghostTestKit';
 import { SIM_STEP } from '../sim/step';
 import type { CarSpec } from '../sim/vehicle/types';
 import type { Vehicle } from '../sim/vehicle/vehicle';
@@ -54,6 +55,7 @@ interface Inside {
   chain: { active: boolean; add(kind: 'drift', points: number): void };
   fx: { skids: { add(wheel: number, sliding: boolean, ...at: number[]): void; pos: Float32Array }; update(...a: unknown[]): void };
   feelAudio(): void;
+  requestEngineVoice(): void;
   pipeline: { render(dt: number): void };
   hudState: HudState;
   launch(setup: RaceSetup): void;
@@ -196,7 +198,8 @@ beforeAll(async () => {
   await page.viewport(320, 180);
   const canvas = document.createElement('canvas'), ui = document.createElement('div');
   document.body.append(canvas, ui);
-  game = new Game(canvas, ui, parseLaunchParams('?track=coast&quality=low&devmodel=1&autopilot=1&timescale=8'));
+  // seed: 혼자 하는 레이스는 상대와 실력을 판마다 새로 뽑는다 → 두 판을 견주려면 고정한다
+  game = new Game(canvas, ui, parseLaunchParams('?track=coast&quality=low&devmodel=1&autopilot=1&timescale=8&seed=7'));
   inside = game as unknown as Inside;
   game.showMenu();
   Object.assign(inside, { raceShow: { intro: true, finish: true } }); // 사람이 달리는 레이스의 연출. 방에는 그래도 없다
@@ -679,6 +682,21 @@ describe('Game.startRoom — 창을 떠난 동안', () => {
     game.setPresence('here');
   });
 
+  it('그래픽 장치가 멈춰도(halt) 판은 이어 간다: 친구들이 달리고 있어 멈출 수 없다. 창 앞에 있어도 그리지 않는다', async () => {
+    const room = begin({ ai: [] });
+    draw(room, 10);
+    try {
+      game.halt();
+      game.setPresence('here');
+      room.now = room.race.goAt + 60 * TICK + 0.01;
+      await beats(60);
+      expect(game.racing).toBe(false);
+    } finally {
+      game.halted = false; // 게임 하나를 나눠 쓴다
+      game.setPresence('here');
+    }
+  });
+
   it('방의 판은 창을 떠나기만 해도 소리를 끄고 돌아오면 켠다. 혼자 할 때는 탭을 가렸을 때만. 설정에서 바꾼 크기도 돌아온 뒤에 들린다', () => {
     const setVolume = vi.fn();
     Object.assign(inside, { audio: { setVolume, resume: vi.fn(), suspend: vi.fn() } });
@@ -824,6 +842,71 @@ describe('Game.startRoom — 창을 떠나 있다 돌아온 프레임', () => {
     draw(done, 5000);
     expect(quit).toHaveBeenCalledTimes(2);
     game.onRoomQuit = undefined;
+  });
+});
+
+describe('출발 신호음 — 신호등과 같은 화면에서 난다', () => {
+  /** 울린 것(1~5 = 그 등, 'go' = 출발)과 그때 켜져 있던 등의 수. */
+  let heard: (number | 'go')[], lamps: number[], rest: ReturnType<typeof vi.fn<() => void>>;
+  const lit = (): number => document.querySelectorAll('.hud-lights__lamp.is-on').length;
+  beforeEach(() => {
+    [heard, lamps, rest] = [[], [], vi.fn<() => void>()];
+    vi.mocked(launchCue).mockImplementation(() => {});
+    vi.spyOn(inside, 'feelAudio').mockImplementation(() => {});
+    vi.spyOn(inside, 'requestEngineVoice').mockImplementation(() => {});
+    const startVoice = {
+      light: (n: number) => {
+        heard.push(n);
+        lamps.push(lit());
+      },
+      go: () => heard.push('go'),
+      rest,
+    };
+    Object.assign(inside, { audio: new Proxy({}, { get: () => () => {} }), driftVoice: { update() {}, chime() {} }, startVoice });
+  });
+  afterEach(() => {
+    Object.assign(inside, { audio: undefined, driftVoice: undefined, startVoice: undefined });
+    game.ghosts = undefined;
+  });
+  /** 혼자 하는 판을 신호가 꺼질 때까지 그린다(주소가 8배속이라 한 장이 0.128초). */
+  const run = (): void => {
+    for (let k = 0; k < 400 && !heard.includes('go'); k++) inside.frame((clock += 16));
+    for (let k = 0; k < 10; k++) inside.frame((clock += 16));
+  };
+
+  it('친구 방: 등이 하나 켜질 때마다 한 번, 모두 꺼질 때 한 번', () => {
+    const room = begin();
+    for (let tick = -720; tick <= 24; tick += 12) draw(room, tick, 100);
+    expect(heard).toEqual([1, 2, 3, 4, 5, 'go']);
+    expect(lamps).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('친구 방: 창을 떠난 사이에 켜진 등은 돌아와도 울리지 않고, 그다음부터 울린다', () => {
+    const room = begin();
+    for (let tick = -720; tick < -200 && heard.length < 2; tick += 12) draw(room, tick, 100);
+    draw(room, -90, 3000);
+    expect(heard).toEqual([1, 2]);
+    for (let tick = -84; tick <= 24; tick += 12) draw(room, tick, 100);
+    expect(heard).toEqual([1, 2, 'go']);
+  });
+
+  it('싱글 레이스: 출발 전 영상에서는 조용하고, 신호등이 시작되면 다섯 번과 출발이다', () => {
+    solo({ ...game.setup, opponents: 0, kind: 'race' });
+    run();
+    expect(heard).toEqual([1, 2, 3, 4, 5, 'go']);
+  });
+
+  it('기록 도전: 신호등 도중에 다시 시작하면 남은 소리를 거두고 첫 등부터 다시 울린다', () => {
+    const store = testGhosts(null);
+    game.ghosts = () => store;
+    solo({ ...game.setup, opponents: 0, kind: 'challenge' });
+    for (let k = 0; k < 400 && heard.length < 3; k++) inside.frame((clock += 16));
+    expect(heard).toEqual([1, 2, 3]);
+    rest.mockClear();
+    press('Backspace');
+    run();
+    expect(rest).toHaveBeenCalledTimes(1);
+    expect(heard).toEqual([1, 2, 3, 1, 2, 3, 4, 5, 'go']);
   });
 });
 

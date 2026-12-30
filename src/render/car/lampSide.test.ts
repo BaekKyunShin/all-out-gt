@@ -21,11 +21,19 @@ describe('createLampSide(램프 속 정점의 빛 표시: 앞 +1 흰빛 · 뒤 �
     expect(side(0.7, 0.7, 0.01)).toBe(1);
   });
 
-  it('뒤 투명 덮개가 없는 차는 뒤가 모두 −1(예전 규칙 그대로 — 다른 11종)', () => {
+  it('뒤 투명 덮개가 없고 미등의 높이도 정하지 않은 차는 뒤가 모두 −1', () => {
     const side = createLampSide(0, { tail: RED, cover: [] });
     expect(side(0.4, 0.7, -1.95)).toBe(-1);
     expect(side(0.7, 0.7, -1.95)).toBe(-1);
     expect(createLampSide(0, { tail: [], cover: [] })(0, 0, -2)).toBe(-1);
+  });
+
+  it('미등이 있는 높이를 정한 차는 그 밖의 뒤(반사판·번호판등·후진등·보조 제동등)가 미등이 아니다. 앞은 상관없다', () => {
+    const side = createLampSide(0, { tail: [], cover: [] }, [0.64, 0.9]);
+    expect(side(0.6, 0.8, -1.7)).toBe(-1);
+    expect(side(0.45, 0.52, -1.85)).toBe(LAMP_OFF);
+    expect(side(0, 0.95, -1)).toBe(LAMP_OFF);
+    expect(side(0.7, 0.5, 1.9)).toBe(1);
   });
 
   it('덮개 뒤에 빨간 렌즈도 있으면 미등(−1)', () => {

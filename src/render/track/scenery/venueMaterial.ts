@@ -1,4 +1,5 @@
 import { MeshStandardMaterial, type DataArrayTexture, type Texture } from 'three';
+import { assetUrl } from '../../../core/assetUrl';
 import { patchMaterial } from '../../core/materialPatch';
 import { sceneLoad } from '../../core/pendingLoads';
 import { loadTextureArray } from '../../core/textureArray';
@@ -168,7 +169,7 @@ export function createVenueMaterial(sign: Texture | null): { material: MeshStand
   };
   // 사진 텍스처는 비동기로 받고, 오기 전에는 칠 색만으로 그린다.
   if (typeof document !== 'undefined') {
-    const url = (l: (typeof VENUE_LAYERS)[number], map: string) => `${import.meta.env.BASE_URL}assets/${l.dir}/${l.key}_${map}.jpg`;
+    const url = (l: (typeof VENUE_LAYERS)[number], map: string) => assetUrl(`assets/${l.dir}/${l.key}_${map}.jpg`);
     void sceneLoad(
       Promise.all([
         loadTextureArray(VENUE_LAYERS.map((l) => url(l, 'color')), 1024, true),

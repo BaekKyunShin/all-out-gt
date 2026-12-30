@@ -1,6 +1,9 @@
 import type { Object3D, Scene, WebGLRenderer } from 'three';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
+import type { CameraTarget, ChaseCamera } from '../render/camera/chase';
+import type { CarView } from '../render/car/carView';
+import type { Vehicle } from '../sim/vehicle/vehicle';
 import { Game } from './Game';
 import { parseLaunchParams } from './launchParams';
 
@@ -145,6 +148,34 @@ describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
     expect(carShaders()).toEqual(before);
   });
 
+  it('메뉴에 서 있던 상대 차들이 그대로 출발하고, 판마다 선 차례와 실력만 달라진다', { timeout: 120_000 }, () => {
+    const g = make();
+    const list = () => (g as unknown as { rivals: { list: { view: CarView; driver: { tag: string }; ai: { pace: number } }[] } }).rivals.list;
+    const views = () => list().map((r) => r.view), who = () => list().map((r) => r.driver.tag), paces = () => list().map((r) => r.ai.pace);
+    g.showMenu();
+    const standing = new Set(views()), names = who(), races: string[] = [], grids: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      g.restartRace();
+      expect(views().every((v) => standing.has(v)), '새로 지은 차가 한 대라도 있으면 출발이 그만큼 멈칫한다').toBe(true);
+      expect([...who()].sort()).toEqual([...names].sort());
+      races.push(paces().join());
+      grids.push(who().join());
+    }
+    expect(new Set(races).size).toBe(races.length);
+    expect(new Set(grids).size).toBeGreaterThan(2);
+    g.showMenu();
+    expect(views().every((v) => standing.has(v)), '메뉴로 돌아가도 그 차들이다').toBe(true);
+    expect([...who()].sort()).toEqual([...names].sort());
+  });
+
+  it('주소에 seed가 있으면 상대도 실력도 늘 같다', { timeout: 120_000 }, () => {
+    const grid = (g: Game) => (g as unknown as { rivals: { list: { driver: { tag: string }; ai: { pace: number } }[] } }).rivals.list.map((r) => [r.driver.tag, r.ai.pace]);
+    const a = make('?track=coast&seed=7'), first = grid(a);
+    a.restartRace();
+    expect(grid(a)).toEqual(first);
+    expect(grid(make('?track=coast&seed=7'))).toEqual(first);
+  });
+
   it('해상도 자동 조절에는 사파리가 흔들리게 적은 시각을 골라서 넣고, 크롬은 적힌 그대로 넣는다(framePace)', { timeout: 120_000 }, () => {
     const fed = (userAgent: string): number[] => {
       const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
@@ -191,6 +222,46 @@ describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
     expect(seen).toEqual([[90, true], [90, false], [90, false]]);
   });
 
+  it('출발하려는 순간에 확실히 느린지 재 본다(drawsSlowly): 해상도를 맨 아래 단계로 낮춰 그려 보고 되돌린다. 그린 적이 없거나 서킷을 바꾸는 중이면 재지 않는다', { timeout: 120_000 }, () => {
+    const g = make();
+    const inside = g as unknown as { drawn: boolean; periodMs: number; trackPreview: { busy: boolean }; pipeline: { render(dt: number): void; renderLevel: number; ladder: readonly unknown[] } };
+    const { pipeline } = inside, levels: number[] = [];
+    let now = 0, frameMs = 50;
+    pipeline.render = () => {
+      levels.push(pipeline.renderLevel);
+      now += frameMs;
+    };
+    inside.periodMs = 1000 / 60;
+    expect(g.drawsSlowly()).toBe(false);
+    inside.drawn = true;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const busy = vi.spyOn(inside.trackPreview, 'busy', 'get').mockReturnValue(true);
+      expect(g.drawsSlowly()).toBe(false);
+      expect(levels).toEqual([]);
+      busy.mockRestore();
+      expect(g.drawsSlowly()).toBe(true);
+      expect([...new Set(levels)]).toEqual([pipeline.ladder.length - 1]);
+      expect(pipeline.renderLevel).toBe(0);
+      frameMs = 12;
+      expect(g.drawsSlowly()).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('해상도 자동 조절이 물을 때만 한 장 값을 잰다(GPU가 다 그릴 때까지 기다린다). 평소에는 기다리지 않는다', { timeout: 120_000 }, () => {
+    const g = make();
+    const inside = g as unknown as { drawScene(dt: number): void; renderer: WebGLRenderer; drs: { asking: boolean; cost(ms: number): void } };
+    const waited = vi.spyOn(inside.renderer.getContext(), 'readPixels'), cost = vi.spyOn(inside.drs, 'cost');
+    inside.drawScene(0);
+    expect([waited.mock.calls.length, cost.mock.calls.length]).toEqual([0, 0]);
+    vi.spyOn(inside.drs, 'asking', 'get').mockReturnValue(true);
+    inside.drawScene(0);
+    expect([waited.mock.calls.length, cost.mock.calls.length]).toEqual([1, 1]);
+    expect(cost.mock.calls[0]![0]).toBeGreaterThan(0);
+  });
+
   it('컴파일이 끝나지 않아도 시한(2초) 뒤에는 그린다', { timeout: 120_000 }, async () => {
     const r = await startWith(() => new Promise(() => {}));
     await new Promise((done) => setTimeout(done, 1200));
@@ -209,5 +280,30 @@ describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
     void g.firstFrame.then(() => (first = true));
     expect(() => inside.frame(0)).toThrow('boom');
     return g.firstFrame.then(() => expect(first).toBe(true));
+  });
+
+  it('출발 자리보다 40m 높은 데서 다시 시작해도 카메라가 새 출발 자리의 차 뒤에 바로 선다(길 밑으로 꺼지거나 치솟지 않는다)', { timeout: 120_000 }, () => {
+    const g = make() as unknown as {
+      vehicle: Vehicle;
+      prev: Parameters<CarView['update']>[1];
+      carView: CarView;
+      chase: ChaseCamera;
+      savePrev(): void;
+      cameraTarget(): CameraTarget;
+      startRace(rivals: number, lineup: []): void;
+    };
+    // 언덕 서킷의 꼭대기 흉내: 산을 다 짓는 서킷은 이 묶음에 무겁다.
+    g.vehicle.y += 40;
+    g.savePrev();
+    g.carView.update(g.vehicle, g.prev, 1);
+    g.chase.snap(g.cameraTarget());
+    g.startRace(0, []);
+    for (let i = 0; i < 60; i++) {
+      g.carView.update(g.vehicle, g.prev, 1);
+      g.chase.update(1 / 60, g.cameraTarget());
+      const above = g.chase.position.y - g.vehicle.y;
+      expect(above, `${i}프레임`).toBeGreaterThan(1.4);
+      expect(above, `${i}프레임`).toBeLessThan(2.2);
+    }
   });
 });

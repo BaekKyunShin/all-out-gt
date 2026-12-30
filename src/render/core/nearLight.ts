@@ -1,4 +1,5 @@
 import { ShaderChunk, type Material } from 'three';
+import type { TrackQuery } from '../../sim/track/track';
 
 /**
  * 코앞의 차가 내 전조등에 하얗게 타지 않게 한다.
@@ -49,4 +50,19 @@ export function softenHeadlight<M extends Material>(m: M): M {
 
 export function isHeadlightSoft(m: Material): boolean {
   return m.defines !== undefined && NEAR_LIGHT_FLAG in m.defines;
+}
+
+/** 이보다 가까운 벽(m)을 보고 있으면 전조등을 낮춘다. 전조등은 차 가운데에서 LAMP(m) 앞에 있고(Game.ts), NEAREST보다 가까이는 셈하지 않는다. */
+const WALL_FROM = 12, LAMP = 2, NEAREST = 0.3;
+
+/**
+ * 앞의 벽에 맞춘 전조등의 세기(배, 0~1). 수십 m 앞 길에 맞춘 세기 그대로면 코앞의 벽과 그 너머가 하얗게 타고, 그 빛이 반사 프로브를 거쳐 내 차까지 빛나게 한다.
+ * 벽이 받는 빛이 12m 앞의 벽보다 밝아지지 않게 낮춘다. 비스듬한 벽은 빛을 덜 받으니 덜 낮추고, 길을 따라 달리면 벽을 스쳐도 1이다.
+ * q = 차가 선 자리의 트랙 조회(벽은 그 자리의 길을 따라 곧은 것으로 본다), yaw = 차의 방향.
+ */
+export function wallDim(q: Pick<TrackQuery, 'lateral' | 'lx' | 'lz' | 'wallLeft' | 'wallRight'>, yaw: number): number {
+  const toLeft = Math.sin(yaw) * q.lx + Math.cos(yaw) * q.lz, facing = Math.abs(toLeft);
+  if (facing < 1e-3) return 1;
+  const gap = toLeft > 0 ? q.wallLeft - q.lateral : q.wallRight + q.lateral;
+  return Math.min(1, (Math.max(NEAREST, gap / facing - LAMP) / WALL_FROM) ** 2 / facing);
 }

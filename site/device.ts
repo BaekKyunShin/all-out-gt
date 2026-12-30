@@ -39,17 +39,3 @@ export function detectDevice(win: Window = window): Device {
     effectiveType: conn?.effectiveType,
   });
 }
-
-let cached: boolean | undefined;
-/** WebGL2 컨텍스트를 한 번 만들어 보고 바로 버린다. 페이지를 여는 순간이 아니라 처음 필요할 때(누를 때·한가할 때) 부른다. */
-export function hasWebGL2(doc: Document = document): boolean {
-  if (cached !== undefined) return cached;
-  try {
-    const gl = doc.createElement('canvas').getContext('webgl2');
-    cached = Boolean(gl);
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-  } catch {
-    cached = false;
-  }
-  return cached;
-}

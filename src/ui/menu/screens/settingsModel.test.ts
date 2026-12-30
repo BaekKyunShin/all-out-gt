@@ -62,7 +62,8 @@ describe('qualityDetail — 그래픽 품질 단계의 실제 수치', () => {
     const res = (level: 'low' | 'medium' | 'high', dpr: number): string => qualityDetail(level, dpr).lines.find((l) => l.name === '해상도')!.value;
     expect(res('high', 2)).toBe('최대 1.5×');
     expect(res('medium', 2)).toBe('최대 1.25×');
-    expect(res('low', 2)).toBe('1×');
+    expect(res('low', 2)).toBe('최대 1×');
+    expect(res('medium', 1)).toBe('1×');
     expect(res('high', 1)).toBe('1×');
   });
 
@@ -72,14 +73,16 @@ describe('qualityDetail — 그래픽 품질 단계의 실제 수치', () => {
     // 높음은 화면 배율이 1이어도 MSAA를 낮추는 단계가 있다.
     expect(qualityDetail('high', 1).auto).toBe(true);
     expect(qualityDetail('medium', 1).auto).toBe(false);
-    expect(qualityDetail('low', 2).auto).toBe(false);
+    // 낮음은 어느 화면에서나 해상도를 더 낮출 수 있다.
+    expect(qualityDetail('low', 1).auto).toBe(true);
     expect(qualityDetail('high', 2).summary).toContain('60 fps');
-    expect(qualityDetail('low', 2).summary).not.toContain('60 fps');
+    expect(qualityDetail('medium', 1).summary).not.toContain('60 fps');
   });
 
   it('문구: 단계 설명은 쉬운 말(AO 같은 약어 없이), 표의 설명 칸은 한 꼴(「얼마나 …지」)', () => {
     // 문장마다 한 줄: 단계 설명 \n 자동 조절 문장
-    expect(qualityDetail('low', 2).summary).toBe('그림자와 장식을 줄여 PC 부담이 가장 적습니다.\n해상도는 자동으로 바뀌지 않습니다.');
+    expect(qualityDetail('low', 2).summary).toBe('그림자와 장식을 줄여 PC 부담이 가장 적습니다.\n화면이 끊기면 조금 흐리게 그려 부드럽게 달립니다.');
+    expect(qualityDetail('medium', 1).summary).toBe('화질과 부드러움의 균형을 맞춥니다.\n해상도는 자동으로 바뀌지 않습니다.');
     expect(qualityDetail('medium', 2).summary.startsWith('화질과 부드러움의 균형을 맞춥니다.\n')).toBe(true);
     expect(qualityDetail('high', 2).summary.startsWith('가장 선명합니다.\n')).toBe(true);
     for (const level of ['low', 'medium', 'high'] as const) {
@@ -102,24 +105,19 @@ describe('qualityDetail — 그래픽 품질 단계의 실제 수치', () => {
 });
 
 describe('volumeDetail', () => {
-  it('크기를 백분율로', () => {
-    expect(volumeDetail(0.8).percent).toBe(80);
-    expect(volumeDetail(0.4).percent).toBe(40);
-    expect(volumeDetail(1).percent).toBe(100);
-  });
-
   it('0이면 끈다고 말한다', () => {
-    expect(volumeDetail(0).percent).toBe(0);
     expect(volumeDetail(0).summary).not.toBe(volumeDetail(0.8).summary);
   });
 
-  it('단계마다 한 줄: 이름 · 크기(0~1) · 백분율, 지금 단계만 켜짐', () => {
-    expect(volumeDetail(0.8).steps).toEqual([
-      { name: '끔', level: 0, value: '0%', on: false },
-      { name: '작게', level: 0.4, value: '40%', on: false },
-      { name: '보통', level: 0.8, value: '80%', on: true },
-      { name: '크게', level: 1, value: '100%', on: false },
+  it('단계마다 한 줄: 이름 · 막대 길이(실제로 나는 크기, 크게 = 1), 지금 단계만 켜짐', () => {
+    const { steps } = volumeDetail(0.8);
+    expect(steps.map((s) => [s.name, Math.round(s.level * 140), s.on])).toEqual([
+      ['끔', 0, false],
+      ['작게', 30, false],
+      ['보통', 90, true],
+      ['크게', 140, false],
     ]);
+    expect(steps.at(-1)!.level).toBe(1);
     expect(volumeDetail(0).steps.filter((s) => s.on).map((s) => s.name)).toEqual(['끔']);
   });
 });

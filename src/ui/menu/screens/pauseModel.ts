@@ -82,7 +82,7 @@ export function raceCells(info: RaceInfo): RaceCell[] {
   return [{ k: '순위', v: `${info.position}위 / ${info.total}` }, { k: '랩', v: `${lap} / ${info.laps}` }, best];
 }
 
-/** setup = 트랙·차 바꾸기(기록 도전 설정으로 — 기록 도전에서만). */
+/** setup = 트랙·차 바꾸기(그 종류의 설정으로). */
 export type PauseAction = 'resume' | 'restart' | 'setup' | 'menu';
 
 /** 진행 중인 레이스를 버리는 행동인가(한 번 더 눌러야 한다). */

@@ -13,6 +13,7 @@ import { Sparks, SPARKS_MOST, type Ground, type Mover, type SparkContact } from 
 
 const tmp = new Vector3();
 const fwd = new Vector3();
+const back = new Vector3();
 const STILL = { vx: 0, vz: 0 };
 
 /** 서킷의 흙먼지: 색(선형) · 피어오르는 크기와 머무는 시간(배) · 길 가장자리에 앉은 모래의 폭(m, 없으면 0). */
@@ -34,6 +35,21 @@ const LAMP: Readonly<Rgb> = [0.7, 0.665, 0.6];
 const SNOW = 0.9;
 /** 물보라 속의 미등 빛이 제 밝기로 보이는 하늘의 밝기: 이보다 어두우면(도시 불빛이 없는 밤) 그만큼 약하다. */
 const GLOW_SKY = 0.1;
+/** 부스트 불길: 배기구 하나가 1초에 내는 입자 수. */
+const FLAME_RATE = 90;
+/** 배기구의 불이 제 색으로 보이는 노출(도심의 밤): 이보다 높으면(도시 불빛이 없는 산골의 밤) 그만큼 낮춘다. 그대로 두면 하얗게 탄다. */
+const FIRE_EXPOSURE = 1.3;
+/** emitCarry에서 배기구가 쓰는 첫 칸(배기구는 넷까지). */
+const PIPE_SLOT = 12;
+/** 배기구에서 나오는 불의 모습. life는 평균이다. */
+type Flame = Pick<SpawnParams, 'life' | 'size0' | 'size1' | 'r' | 'g' | 'b' | 'a' | 'drag'>;
+const FLAME: Flame = { life: 0.12, size0: 0.22, size1: 0.04, r: 0.45, g: 0.68, b: 2.3, a: 0.6, drag: 1.2 };
+/** 배기구가 넷인 차는 하나하나가 가늘다: 합친 불길이 둘인 차와 비슷하게. */
+const FLAME_THIN: Flame = { ...FLAME, size0: 0.18, a: 0.42 };
+const BACKFIRE: Flame = { life: 0.13, size0: 0.3, size1: 0.05, r: 1.8, g: 0.7, b: 0.2, a: 1, drag: 3 };
+/** 팡팡: 60fps에서 5~12프레임 — 짧지만 낮은 프레임에서도 한 번은 그려지게. */
+const POP: Flame = { life: 0.12, size0: 0.27, size1: 0.04, r: 2.1, g: 0.75, b: 0.16, a: 1, drag: 7 };
+const POP_CORE: Flame = { ...POP, life: 0.17, size0: 0.5, g: 1.1, b: 0.35 };
 const spawn: SpawnParams = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size0: 0.3, size1: 1, r: 1, g: 1, b: 1, a: 1, drag: 1, gravity: 0, glow: false };
 
 /**
@@ -66,6 +82,8 @@ export class CarFx {
   private readonly light: Rgb = [1, 1, 1];
   /** 물보라 속 미등 빛의 세기(배). */
   private glow = 1;
+  /** 배기구에서 나오는 불의 세기(배). */
+  private fire = 1;
   private emitCarry = new Float32Array(16);
   /** 물보라 입자 이월(차마다 따로: 바퀴 4 물줄기 + 뒷바퀴 2 물안개 + 2 테일램프 빛). */
   private readonly sprayCarry = new WeakMap<object, Float32Array>();
@@ -93,6 +111,7 @@ export class CarFx {
     const { air } = c;
     this.air = air;
     this.lamps = night ? c.streetLights : 0;
+    this.fire = Math.min(1, FIRE_EXPOSURE / c.seenExposure);
     this.glow = 1;
     if (air) {
       // 빛은 뿌릴 때 그 자리에서 곱한다(lightAt).
@@ -144,6 +163,7 @@ export class CarFx {
   }
 
   private emit(p: Partial<SpawnParams>): void {
+    spawn.streak = undefined;
     Object.assign(spawn, p);
     this.pool.spawn(spawn);
   }
@@ -374,41 +394,24 @@ export class CarFx {
     sparks.contact(dt, me, contact, roadY);
     this.sparkView.sync(sparks, me);
 
-    // 니트로 화염 / 변속 역화
+    // 부스트 불길 / 변속 역화
     const gear = v.gearbox.gear;
     const backfire = gear > this.lastGear && v.rpm > v.params.engine.redlineRpm * 0.75 && !v.params.engine.electric;
     this.lastGear = gear;
     if (v.nitroActive || backfire) {
-      for (const e of model.exhausts) {
-        tmp.copy(e).applyMatrix4(root.matrixWorld);
-        const n = backfire ? 10 : this.count(12, 90, dt);
-        for (let k = 0; k < n; k++) {
-          const sp = 6 + Math.random() * 6;
-          const hot = v.nitroActive;
-          this.emit({
-            x: tmp.x,
-            y: tmp.y,
-            z: tmp.z,
-            vx: v.vx - fwd.x * sp + (Math.random() - 0.5),
-            vy: (Math.random() - 0.3) * 0.8,
-            vz: v.vz - fwd.z * sp + (Math.random() - 0.5),
-            life: 0.08 + Math.random() * 0.1,
-            size0: hot ? 0.22 : 0.3,
-            size1: 0.05,
-            r: hot ? 0.55 : 1.8,
-            g: hot ? 0.75 : 0.7,
-            b: hot ? 2.2 : 0.2,
-            a: 1,
-            drag: 3,
-            gravity: 0,
-            glow: true,
-          });
-        }
-      }
+      const hot = v.nitroActive, burst = backfire ? Math.round(20 / model.exhausts.length) : 0;
+      const flame = model.exhausts.length > 2 ? FLAME_THIN : FLAME;
+      model.exhausts.forEach((e, i) => {
+        this.pipe(e, model);
+        const slot = PIPE_SLOT + i, n = hot ? this.count(slot, FLAME_RATE, dt) : 0;
+        // 프레임 사이에 고르게 나온 것으로 친다: 한 프레임 몫이 한 점에서 나오면 느릴 때 공이 띄엄띄엄 떨어진다.
+        for (let k = 0; k < n; k++) this.puff(v, dt, (this.emitCarry[slot]! + k) / FLAME_RATE, 7.5 + Math.random() * 3, 1, flame);
+        for (let k = 0; k < burst; k++) this.puff(v, dt, Math.random() * dt, 6 + Math.random() * 6, 1, hot ? flame : BACKFIRE);
+      });
     }
 
     // 오버런 팡팡: 소리와 같은 팝 목록으로 배기구에서 짧은 불덩이
-    if (pops) for (const p of pops) this.exhaustPop(p, v, model);
+    if (pops) for (const p of pops) this.exhaustPop(p, v, model, dt);
 
     this.pool.update(dt);
     this.renderer.sync(this.pool);
@@ -431,38 +434,55 @@ export class CarFx {
     this.sparkView.sync(this.sparks, STILL);
   }
 
+  /** 배기구 끝의 자리(tmp)와 차의 뒤쪽(back). 배기구는 서스펜션 위 차체에 붙어 급가속이면 함께 내려간다. */
+  private pipe(e: Vector3, { body }: CarModel): void {
+    tmp.copy(e).applyMatrix4(body.matrixWorld);
+    back.setFromMatrixColumn(body.matrixWorld, 2).negate();
+  }
+
+  /**
+   * pipe()가 짚은 배기구에서 하나 뿜는다: 나온 지 age초 된 것을 sp(m/s)로, 옆으로 spread(m/s)만큼 흩어지게.
+   * 가스는 차의 빠르기를 안고 나온다(비탈에서 오르내리는 것까지). 이 프레임의 pool.update가 곧 한 걸음 옮기니 그만큼 뒤에서 시작해야 배기구 끝에 그려진다.
+   */
+  private puff(v: Vehicle, dt: number, age: number, sp: number, spread: number, look: Flame): void {
+    const vx = back.x * sp + (Math.random() - 0.5) * spread;
+    const vy = back.y * sp + (Math.random() - 0.4) * spread * 0.8;
+    const vz = back.z * sp + (Math.random() - 0.5) * spread;
+    const step = Math.exp(-look.drag * dt) * dt;
+    // 차 뒤로 늘여 그린다(빠를수록 길게). 나아가는 대로 늘이면 차가 가스만큼 느릴 때 세상 기준으로 멈춰 둥근 공이 된다.
+    const long = Math.max(sp, (Math.abs(v.speed) - sp) * 0.4);
+    const { fire } = this;
+    this.emit({
+      ...look,
+      r: look.r * fire,
+      g: look.g * fire,
+      b: look.b * fire,
+      x: tmp.x + vx * age - (v.vx + vx) * step,
+      y: tmp.y + vy * age - (v.vy + vy) * step,
+      z: tmp.z + vz * age - (v.vz + vz) * step,
+      vx: v.vx + vx,
+      vy: v.vy + vy,
+      vz: v.vz + vz,
+      streak: [back.x * long, back.y * long, back.z * long],
+      life: look.life * (0.7 + Math.random() * 0.6),
+      gravity: 0,
+      glow: true,
+    });
+  }
+
   /** 배기구마다 짧은 불덩이(세기만큼 크고 많이). 가속을 뗀 오버런·리미터·변속 팝. */
-  private exhaustPop(p: number, v: Vehicle, model: CarModel): void {
+  private exhaustPop(p: number, v: Vehicle, model: CarModel, dt: number): void {
     if (v.params.engine.electric) return;
     this.standOn(undefined, v.q);
-    fwd.set(Math.sin(v.yaw), 0, Math.cos(v.yaw));
-    for (const e of model.exhausts) {
-      tmp.copy(e).applyMatrix4(model.root.matrixWorld);
-      const n = Math.round(2 + 6 * p);
+    const n = Math.round(((2 + 6 * p) * 2) / model.exhausts.length), grow = 0.6 + 0.6 * p;
+    model.exhausts.forEach((e, i) => {
+      this.pipe(e, model);
       for (let k = 0; k < n; k++) {
-        const sp = 2 + Math.random() * 6 * (0.5 + p);
-        const core = k === 0 && p > 0.5;
-        this.emit({
-          x: tmp.x,
-          y: tmp.y,
-          z: tmp.z,
-          vx: v.vx - fwd.x * sp + (Math.random() - 0.5) * 1.4,
-          vy: (Math.random() - 0.2) * 1.2,
-          vz: v.vz - fwd.z * sp + (Math.random() - 0.5) * 1.4,
-          // 60fps에서 5~12프레임: 짧지만 낮은 프레임에서도 한 번은 그려지게
-          life: 0.08 + Math.random() * 0.08 + (core ? 0.05 : 0),
-          size0: (core ? 0.5 : 0.18 + Math.random() * 0.18) * (0.6 + 0.6 * p),
-          size1: 0.04,
-          r: 2.1,
-          g: core ? 1.1 : 0.75,
-          b: core ? 0.35 : 0.16,
-          a: 1,
-          drag: 7,
-          gravity: 0,
-          glow: true,
-        });
+        // 큰 불덩이는 양쪽에 하나씩(배기구가 넷이면 앞의 둘이 양쪽이다 — exhausts.ts)
+        const core = k === 0 && p > 0.5 && i < 2, look = core ? POP_CORE : POP;
+        this.puff(v, dt, 0, 2 + Math.random() * 6 * (0.5 + p), 1.4, { ...look, size0: look.size0 * (core ? 1 : 0.7 + Math.random() * 0.6) * grow });
       }
-    }
+    });
   }
 
   dispose(): void {

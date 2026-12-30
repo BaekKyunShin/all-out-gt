@@ -1,3 +1,5 @@
+import { assetUrl } from '../core/assetUrl';
+
 /**
  * 에셋 출처 목록(`public/assets/credits.json` — 에셋 스크립트가 `addCredit`으로 쌓는다).
  * 게임 안 크레딧 화면이 이 파일을 그대로 읽어 보여 준다: 새 에셋을 스크립트로 받으면 화면에도 저절로 나온다.
@@ -12,7 +14,9 @@ export interface CreditItem {
   license: string;
 }
 
-export const CREDITS_URL = '/assets/credits.json';
+const FILE = 'assets/credits.json';
+/** 목록을 받지 못했을 때 화면에 알려 줄 주소. */
+export const CREDITS_URL = `/${FILE}`;
 
 const isText = (v: unknown): v is string => typeof v === 'string';
 
@@ -28,7 +32,7 @@ export function parseCredits(json: unknown): CreditItem[] {
 }
 
 export async function fetchCredits(): Promise<CreditItem[]> {
-  const res = await fetch(CREDITS_URL);
+  const res = await fetch(assetUrl(FILE));
   if (!res.ok) throw new Error(`출처 목록을 받지 못했다(${res.status})`);
   return parseCredits(await res.json());
 }

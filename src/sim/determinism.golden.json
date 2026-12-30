@@ -1,5 +1,5 @@
 {
-  "sim": 4,
+  "sim": 7,
   "parts": {
     "dmath:inputs": "d1c767773214b51f75c44394ebb97a6914a81dbc3b099c7b225a000a3b0859fe",
     "dmath:sin": "d3e47a5caf6008638e01f473717ae9e2f199d92ad9468891123df90c4b838932",
@@ -13,27 +13,27 @@
     "dmath:pow": "d2484716185bd661f39df6aeecac7db44dbb5498ec99b3f30f9098ccf3829531",
     "dmath:hypot2": "3a3361e6d6ad134becea11a5e42a7014f70f51c0162a5bf39655cc9b5b03c674",
     "dmath:hypot3": "73509cf81a0de7f8b7d61d937a863f20d27148c7a886c06db4352f0382d628a0",
-    "car:mazda-rx7": "fca1ff4fe3d65b25cf100ff668c58efa1dac159c0d7c068f0aa749e04f4ee332",
-    "car:ford-mustang-gt500": "a5b7cd4ed9cb829e2eb28f98092e6fb975420ae45e22b698e212b518cd9c2373",
+    "car:mazda-rx7": "f2d4fb8c5d7b47ef5696c0476a0f913f4128296416e989ee3a3b2608d25025e3",
+    "car:ford-mustang-gt500": "d319034e57338ccd1ad461adcdfbf1c61ef25e202521f7f066687b032d39fc64",
     "car:bmw-m4-csl": "d357bf8406d3eee94fbcb57a3bbfcb6a5d3eebbc71a5051fefae5c16ea31c533",
-    "car:porsche-taycan-turbo-gt": "c84262724e6390b9e09d4140eb4eaa126488b3445a0a478a319978598467d1b0",
-    "car:nissan-gtr-nismo": "91139d2557619c7d29440b2f73363f28828c9b8d7fb9e4060cfcb056cbdcc471",
-    "car:audi-r8-v10": "c244b75821f672ebf4a6d843398aeeed6209dfd3906faf6bc5640a18bf2a60d0",
-    "car:porsche-911-gt3-rs": "eed46e3f4ef44c0d8f740f10048fbe67371da628addb5fae3653d17d46e82900",
-    "car:mercedes-amg-gt-black-series": "c333cd6c7c5b63bf2d552cb4a8c902db83e52826e0b18577ee80bd41f6d8fc2d",
-    "car:ferrari-812-competizione": "af5f08ae755bedb55e18712805853d5790ab4b78ef26a4e8a5ec5c7c8aa5d36f",
-    "car:mclaren-720s": "13921c8f1b614dc77fc07d481ec184b7cefb6dc0fbaaf5c446a0f22f5e1fc158",
-    "car:lamborghini-aventador-svj": "120de58b956a24374d309994dd259301bf37cb382dbad1dff0a1933acbc164bb",
-    "car:bugatti-chiron-super-sport": "7d89fa5f4407b5f9b12e02cfb79af219e28e8a5cb477ddbc77007ec6bb2da7d9",
+    "car:porsche-taycan-turbo-gt": "dd466666e2b0288bacf7bc7adcd5482b8ba9f73331f7c082346a4ba6a52d1636",
+    "car:nissan-gtr-nismo": "eaa54177e3cec31dd8a23997f3a84986f14d06343a91b899c70be8e556845e85",
+    "car:audi-r8-v10": "cd54db4b3dd3a289fab2560bef7af58cacd7f15c2db20f3b4767052db44557b9",
+    "car:porsche-911-gt3-rs": "1176fa985818fc6216fdde3831447e7e21b2d60386581f9413112d890bbab644",
+    "car:mercedes-amg-gt-black-series": "103b8cc401ba5351c2d8a95a4c0ee8fee40a9aa774646e31d73a1f7789de840a",
+    "car:ferrari-812-competizione": "3b7e49a370941f9ae226b496e6e87896c2e5e84a9b1df381ddc656b2e9527d2e",
+    "car:mclaren-720s": "d97ea00c9f920ae394c8e704c9167884f14c1e0d951c84bef857cce94f1c5bbc",
+    "car:lamborghini-aventador-svj": "c6de561dd7b62fc01712045db82f4cce357b7113d53f66390e83ee74b46ec2ff",
+    "car:bugatti-chiron-super-sport": "8baeeea6e3b34c543f44b57fbfe461ed30e6d6a5b4d84db551b2dcd37dc0b325",
     "surfaceGrip": "4d60ed0d0a23403ca420e94654b38d1676ec19b13b075a473d3098e8548ab2ad",
     "assists": "f4a9b47ebf8f825652acfd8501dd4808ecd460ea0cdaef1b8da6391b018a46ce",
     "track:coast": "82a6121f6ee2a60fd65b3f8bb59b681f92410273ee0e75ad096d9626572c651a",
-    "track:canyon": "22743ba76eb5acdd476fef8333c2110fbae4976fd1bde55843d3c7c4feac7486",
     "track:alpine": "6c284f103f301a9f5ed0aa7e6927fc04be8048ee485c9ce88cd476a9978eba7d",
+    "track:canyon": "22743ba76eb5acdd476fef8333c2110fbae4976fd1bde55843d3c7c4feac7486",
     "track:city": "03937998fb60d3b79c0dc4c6ca7009bcdefd63cf09f174742c7f1114c33cf827",
     "track:proving": "1747d40b377b9b9d3bd16d33d78f9935be806afa3b98a1a00c086d41560ba400",
     "constants": "7d20f035bc6decea3768718704ac2648a01d71b248972e79578631ddb35c8217",
-    "lap": "c8217b4e58954a662c77ea6cc7a792619cdbd8860914e5417036f6b9e29ca326"
+    "lap": "8084daaec47a9d632009485a7030bc2fdd21aba2de28ebc8caab1ab4b0a4bcf4"
   },
   "trackDetail": {
     "track:coast/samples/length": "5b06d3be97ef41c1",
@@ -65,35 +65,6 @@
     "track:coast/startS": "fb0e563e7977ec5e",
     "track:coast/grid": "2e46535319f6f953",
     "track:coast/nitro": "d5b869ca4819f7b0",
-    "track:canyon/samples/length": "bc082c7103bab9ca",
-    "track:canyon/samples/count": "298c8fc43324c4cd",
-    "track:canyon/samples/spacing": "bd1f8156c57d8c4a",
-    "track:canyon/samples/px": "a0f10e755d29a3b8",
-    "track:canyon/samples/py": "cb13df42d8aea3dd",
-    "track:canyon/samples/pz": "917c72da7fb12bc8",
-    "track:canyon/samples/tx": "619c2b56cfab945e",
-    "track:canyon/samples/ty": "b1cfddb166a91bcc",
-    "track:canyon/samples/tz": "5c637ecbf2cc82b2",
-    "track:canyon/samples/lx": "a5a053931056ad48",
-    "track:canyon/samples/ly": "d27833f0153e547d",
-    "track:canyon/samples/lz": "11518fe100b588e8",
-    "track:canyon/samples/nx": "5b1c0dcb34322ef4",
-    "track:canyon/samples/ny": "1923d1d4cbf45f38",
-    "track:canyon/samples/nz": "c766da588aa9c4ee",
-    "track:canyon/samples/halfWidth": "57fe5f7a7ba2b829",
-    "track:canyon/samples/bank": "0ecaa57ed09db841",
-    "track:canyon/samples/curvature": "c8b9d174e2de1691",
-    "track:canyon/samples/wallLeft": "c93303535b3be113",
-    "track:canyon/samples/wallRight": "c93303535b3be113",
-    "track:canyon/samples/controlParam": "9fbfaa7a61201677",
-    "track:canyon/samples/roadSurface": "280fd09011484818",
-    "track:canyon/samples/runoffLeftSurface": "7194d61355858408",
-    "track:canyon/samples/runoffRightSurface": "7194d61355858408",
-    "track:canyon/samples/curbLeft": "da05da71ed7be756",
-    "track:canyon/samples/curbRight": "66a46ab3171773fb",
-    "track:canyon/startS": "41b5e1e86d05f737",
-    "track:canyon/grid": "18338e6d9c94dc20",
-    "track:canyon/nitro": "d5b869ca4819f7b0",
     "track:alpine/samples/length": "5f23080f2b3743ce",
     "track:alpine/samples/count": "ce02b16a3411e777",
     "track:alpine/samples/spacing": "7f7b284284dd0925",
@@ -123,6 +94,35 @@
     "track:alpine/startS": "41b5e1e86d05f737",
     "track:alpine/grid": "18338e6d9c94dc20",
     "track:alpine/nitro": "d5b869ca4819f7b0",
+    "track:canyon/samples/length": "bc082c7103bab9ca",
+    "track:canyon/samples/count": "298c8fc43324c4cd",
+    "track:canyon/samples/spacing": "bd1f8156c57d8c4a",
+    "track:canyon/samples/px": "a0f10e755d29a3b8",
+    "track:canyon/samples/py": "cb13df42d8aea3dd",
+    "track:canyon/samples/pz": "917c72da7fb12bc8",
+    "track:canyon/samples/tx": "619c2b56cfab945e",
+    "track:canyon/samples/ty": "b1cfddb166a91bcc",
+    "track:canyon/samples/tz": "5c637ecbf2cc82b2",
+    "track:canyon/samples/lx": "a5a053931056ad48",
+    "track:canyon/samples/ly": "d27833f0153e547d",
+    "track:canyon/samples/lz": "11518fe100b588e8",
+    "track:canyon/samples/nx": "5b1c0dcb34322ef4",
+    "track:canyon/samples/ny": "1923d1d4cbf45f38",
+    "track:canyon/samples/nz": "c766da588aa9c4ee",
+    "track:canyon/samples/halfWidth": "57fe5f7a7ba2b829",
+    "track:canyon/samples/bank": "0ecaa57ed09db841",
+    "track:canyon/samples/curvature": "c8b9d174e2de1691",
+    "track:canyon/samples/wallLeft": "c93303535b3be113",
+    "track:canyon/samples/wallRight": "c93303535b3be113",
+    "track:canyon/samples/controlParam": "9fbfaa7a61201677",
+    "track:canyon/samples/roadSurface": "280fd09011484818",
+    "track:canyon/samples/runoffLeftSurface": "7194d61355858408",
+    "track:canyon/samples/runoffRightSurface": "7194d61355858408",
+    "track:canyon/samples/curbLeft": "da05da71ed7be756",
+    "track:canyon/samples/curbRight": "66a46ab3171773fb",
+    "track:canyon/startS": "41b5e1e86d05f737",
+    "track:canyon/grid": "18338e6d9c94dc20",
+    "track:canyon/nitro": "d5b869ca4819f7b0",
     "track:city/samples/length": "0f7f08e296c58ad4",
     "track:city/samples/count": "ebfc230d999881a0",
     "track:city/samples/spacing": "2b8cea53fd7fe08f",
@@ -195,602 +195,602 @@
     "hypot2": "AAAAAAAAFEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwfwAAAAAAAAAAAAAAAAAA+H8AAAAAAADwfwAAAAAAAAAAtw3M/c4HYEAvVf7KADFfQH4AOKFZnFlAX+Q/ffseU0Ca03x7kxJEQGlBpW4xOFhANt8Ul1f6V0DMcdbbDsRZQEfn9/BrsVlAg8JwBS45O0CS6GuhW+1WQAOvpy8kGVhAr4U7/n1IXEDZ7U4ZCWxIQH2m3zvkqDVA7MPI8jfgSUB+KNaKZllXQAf8a3ISL1JAJmIl8nXiWkAdA8lmmEFYQLHExsMnj1VAadHCHuRlVkAKShxm5RRRQEG+YHdol1xARgI9EQsoV0CPSr715t5bQKsIOPTZ6VxAEcLA8FnoUUA3MpexGlg7QKc4niRfC1hA9PB+5DIKV0DWOI5nkapaQFlHEJFG+1xAdCEx8IJDXkBmZ3dbaHcwQFGjIWvDSRlANprnt+gPWEAiy5jYiVtPQCLuhNqoJVpAMyKEa9P/VUDOkKTYBhhVQOEi6H4i91lAQeD13o3aMEBNEoR9qsVVQCRFNjDAIlRAUV8FPq3+VUByU6LmbvBAQBFWatyV3FxAeKeVmNZNVEBYjPmOfLZAQB+LAimvZUFA97fU3nrPR0Dq35g+6upZQE4M0pYAYipAy92sUsFwWEDr9zU0Yq1GQMymoU25KVdAS48sKq/jMUCQoaFRQShfQMBpX2xTxUFAdxyOCH1vW0CXcYzWrahSQKB9yXtV11hA2AbiiV1yTUAJFa8wBtVWQNbO4HCKIFxAT6V2jyLEYEAVTfZKC+NSQAF3PciGKk5A4Zetr9aLTkB6uEmhlBdZQPN9J9DvZlJAuN0kbannW0DriNx1Lww7QJRp1irzY1pA9QErFHNrVkCvLKLTE9hVQOuuj0KMTFZAjg4zQ1PLV0BAVbPCNeJVQNaHXLB0TkxAdqOr3m2YWUBxnMsv2DFOQC8w2gn+jFRA33bgXryQUkCM+SdzCnJQQLFXH183ulFABehkFntFUEBguy4OVMtSQH1jsP1aaVhAATWwHR4iU0CUQQMvrtZXQCsZY6CEolRAZ3jzQw6xU0DUWSb5wiBPQEdtI7a2TChAUAvHGQGtRkDsfIsN4w1YQBLCrZ0Lu1hApFNPfY6UVUBFgO6Zco2NQAPNByUohdlB14VczWAy9ECiDW7ccBEPQWisvGML6FBBtDAyAWBpjUBO4MPXN1v+PxF/L3inSXhByMqLz1jYfD/Sj70UOYT7QIewjlJ+gSRAkkuCbPTu60Di+4CXhuxoQS8/s9t56D4+iDNPxKj190CGSJY7ddnXQawOQP8crz5B7lVGg8Hbe0HBMQe9MTWBQMDnYXVmsjNB59T+qx6F8j6X52JmSrvYPyfA13IEl9tAcGWstTkbLUDwvpwmABmXQHyK0w6ms7M+ZiU/GZWbA0D4AzWiP9S8PwsUyN8fUkE/IrPW2nDTlD/B+Rt7Y/LIQIpbgu3bg7NBPo9BtCJErkCH/0Z+KuJ6QErH6l1YR3ZBl1WmlAjSPEDJVhXgMAv0PkzRREBQk7c/5kK74PRNzkHU01UNmRmtQO3H46NCXFVBhK0Z9fDNwEHdh6HMYuJSQVvQfSuah+Q/p9Do0VsHaz/QS3vME/DwQHWb6AwOf9pAE/XFotA9e0FIJVTW7Z/WQYgWhNRHYoFA",
     "hypot3": "AAAAAAAAHEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8H8AAAAAAAD4f75hKWHVOFpAKdzSEBzkVkBUXQDX7UFWQDuMuFfXh1VANXUS+CEmTUDVxOk0AYhZQFKOHfv5kEpAw3fzfTkWVUAI1wkWArhSQKLdKhFB3VZAYtipX9jmWkBS4qPYUfRdQNzFXmrEb15AuKsp4ov4V0AZmNqb/gNVQJd76U5Mn15A28pFAsh9WkAx312J5dJXQMfNmD9WhVhAgbYYB/ZcUUDxl8KbbSFGQP0GcIcstjZAxaxiWspMW0DNih2qXBlQQI2ATZrWOlpAWqxELVFtW0Bez8pSGcVSQKyzH2sOSVhA6ysb5uHlXkB0wNQsCPFjQPWfGP8rWFZANRhQfwkSUkCU0viDvrdZQG1ZmvOJMVtAraBpWNK7XkBAHWMOBjVYQHgJRNm2Il1AFlR0QKplS0DzizlEfylYQF1pGM3J01VAlgZNuXMyXkD8bh8r59dQQJVc219LHFZAVzOFFsudXUBocWtA+5RdQAoce+vL/2BAm5LADxFwUkARho2MNshTQBpkTAL4aVRAEwiK1RTzXECBgTEPZQFRQMSTDKS9ZWFApnhzbysdZEBoMq/CFrhZQEnWWj3jG15A61ZvuBiUWUBjnHJZr0xKQGzM1Ceyg1pAPsCBbCZdY0DxnyuJRxpZQGaf6IJQ52BABwsjMoGvV0APW9rLPaFbQCFFXxYOXWBA3i7C6OZWXUDpSy7qWCFdQEKJzuL5R1NALp9ag0f7VUCO3oN3JMdbQEeeaaFWLGFAPQLHfUnGWkDm3vJPKiFKQF/EbfzCZGBACYE7BaRtWkDH5LD5k9BfQHR601X4oVFA+6OpzznnWUC6dXbi36JXQAV5ht/1TV5AOiJ4brGxWUCiFh2GhFJdQBgTg+TTyVdAYTj05Vo5VkCjNH5SABlbQIbNAgG2alxAQjhjWe/9YUC5feqoQ5NeQLX5QxZaQlZAmmj9EZ24WEDrw8+GhSRYQPGB7Vlu8VxAhLt9O4XtT0D4pw12dXpgQOqUApOOk0JAtVqOg6BbWEDuLkjkFThOQIP3TaRHH0dA2a+MIB0cYUDdgGlNMjc/QIMvZuuzxTtA"
   },
-  "fixture": "b7704aaf3484dae9dd4897c6a5cba434c5d96c4e8cc6e24134cbe8fa9884a3bb",
+  "fixture": "b80bfd3b419a507b5ff8487ed5228d776614aaf76a1fab7aa0fe1b26e5b21540",
   "lap": {
-    "lapMs": 73232.58461798348,
-    "ticks": 8788,
+    "lapMs": 73912.78969400517,
+    "ticks": 8870,
     "end": {
-      "x": -3.949729134854359,
-      "z": 19.881145638384204,
-      "yaw": 6.060635635853108,
-      "speed": 48.07689970259926,
+      "x": 4.1218230383346794,
+      "z": 20.025802410719347,
+      "yaw": 6.018659880948887,
+      "speed": 47.83877337282452,
       "nitro": 0,
-      "state": "750770065b46df57d27cf29fd904f2e9374b2d626090b938455c55fc0d0cbf3b"
+      "state": "090712c75e779f9fc4f6d6e22c54aa4a9c3aae8b88584221e78815d40611fde1"
     },
     "checkpoints": [
       {
         "tick": 120,
-        "x": -2.0248205383721563,
-        "z": 16.524919422860307,
-        "yaw": 0.33056321084213075,
-        "speed": 6.9578712809161125,
-        "state": "66920dce8126850d"
+        "x": -2.4461239565528583,
+        "z": 15.38231388876048,
+        "yaw": 0.2956342526950582,
+        "speed": 3.5912142562478566,
+        "state": "b89c87c3d544b9e3"
       },
       {
         "tick": 240,
-        "x": -0.8190027573504813,
-        "z": 28.939065046259966,
-        "yaw": 0.06924625068937619,
-        "speed": 18.171483111128467,
-        "state": "72387aa5ebfa5965"
+        "x": -0.9800486094381364,
+        "z": 24.160681370272933,
+        "yaw": 0.017457326723863673,
+        "speed": 14.01618371434297,
+        "state": "535ca30ec1f390ae"
       },
       {
         "tick": 360,
-        "x": 0.7936994075928892,
-        "z": 52.19079508669086,
-        "yaw": 0.06924799143518748,
-        "speed": 27.629669047540673,
-        "state": "53500802e1513e97"
+        "x": -0.6405744404952358,
+        "z": 43.94367405395087,
+        "yaw": 0.017158855713096808,
+        "speed": 24.520392161446686,
+        "state": "d6f212221f8e76a1"
       },
       {
         "tick": 480,
-        "x": 2.950706765179115,
-        "z": 83.28961820072998,
-        "yaw": 0.06924927042582085,
-        "speed": 34.51533836216164,
-        "state": "2760477b17f3c085"
+        "x": -0.14856023556542097,
+        "z": 72.61455133245236,
+        "yaw": 0.017159182723731438,
+        "speed": 32.16489018158007,
+        "state": "763691f3e6d9a4b1"
       },
       {
         "tick": 600,
-        "x": 2.473761503620616,
-        "z": 119.95527006022492,
-        "yaw": -0.24864421777144577,
-        "speed": 37.81724943814602,
-        "state": "3999007c8d52b004"
+        "x": 0.4577623428564824,
+        "z": 107.94584112676651,
+        "yaw": 0.017159444277593503,
+        "speed": 37.58143557302096,
+        "state": "71f4822fee47943a"
       },
       {
         "tick": 720,
-        "x": -1.813140485690575,
-        "z": 158.38922650954845,
-        "yaw": 0.19579358199244126,
-        "speed": 39.3987051672435,
-        "state": "829d029401652a3c"
+        "x": 1.1370291745846066,
+        "z": 147.52725413921584,
+        "yaw": 0.01715961153963892,
+        "speed": 41.51289705895508,
+        "state": "b32cb75022a9fc70"
       },
       {
         "tick": 840,
-        "x": 4.141295410289165,
-        "z": 198.9159781507915,
-        "yaw": -0.10094895330063171,
-        "speed": 41.70497977017984,
-        "state": "f269606dd0166fb3"
+        "x": 1.8810145041519686,
+        "z": 190.87945466501463,
+        "yaw": 0.017159767462754834,
+        "speed": 45.11167064811736,
+        "state": "d9d64b0a428897c2"
       },
       {
         "tick": 960,
-        "x": -4.419244517107516,
-        "z": 240.68679919198425,
-        "yaw": -0.07029522981012114,
-        "speed": 43.75444431729456,
-        "state": "f1e5cc0eeb6c9df7"
+        "x": 2.6791914778627834,
+        "z": 237.38904987267935,
+        "yaw": 0.017159882053813216,
+        "speed": 47.912547605789186,
+        "state": "0c02872cb7d391c9"
       },
       {
         "tick": 1080,
-        "x": 3.0743863050224336,
-        "z": 283.75334775772615,
-        "yaw": 0.22941997265602496,
-        "speed": 45.254978913848944,
-        "state": "934e67fde5b21c9f"
+        "x": 3.525826488073413,
+        "z": 286.72196552287556,
+        "yaw": 0.01715999246845114,
+        "speed": 50.71513338963973,
+        "state": "433f4045efa7e090"
       },
       {
         "tick": 1200,
-        "x": -0.1414063305270221,
-        "z": 328.20169314093926,
-        "yaw": -0.24817900367597776,
-        "speed": 45.82646306082782,
-        "state": "32ba882e6ff07a97"
+        "x": 4.416530205729004,
+        "z": 338.6224210588892,
+        "yaw": 0.017160068072661464,
+        "speed": 52.445663067933125,
+        "state": "7c473f86f679335e"
       },
       {
         "tick": 1320,
-        "x": -0.8577363663451203,
-        "z": 373.09466101535287,
-        "yaw": 0.39524952549396153,
-        "speed": 44.886727273904675,
-        "state": "12d6806e8a4b6c5c"
+        "x": 5.8542122148730895,
+        "z": 391.332143420306,
+        "yaw": 0.13653859063426252,
+        "speed": 53.43628818171359,
+        "state": "c646f932517108ce"
       },
       {
         "tick": 1440,
-        "x": 23.514847798531623,
-        "z": 411.1153911163655,
-        "yaw": 0.6034685617717805,
-        "speed": 46.55357186672106,
-        "state": "f67747f73dfaac1f"
+        "x": 29.039364029852845,
+        "z": 436.7421246093036,
+        "yaw": 0.8866117240822075,
+        "speed": 50.85063608113723,
+        "state": "dd7cdfc7b22373d5"
       },
       {
         "tick": 1560,
-        "x": 52.34981737188436,
-        "z": 449.0654661958141,
-        "yaw": 0.8825121535565182,
-        "speed": 47.99269800145613,
-        "state": "cfec68105afe9cc9"
+        "x": 74.84777636944249,
+        "z": 454.70163585112005,
+        "yaw": 1.3737626902875777,
+        "speed": 50.19970065151692,
+        "state": "a4db8af8793136e1"
       },
       {
         "tick": 1680,
-        "x": 95.80070983762386,
-        "z": 465.03634748112967,
-        "yaw": 1.4072162450822379,
-        "speed": 47.36382998536059,
-        "state": "166db232d1285b13"
+        "x": 123.08731838298326,
+        "z": 469.61177367937864,
+        "yaw": 0.957159238623049,
+        "speed": 50.262925285522,
+        "state": "88ea2fcda7b791fc"
       },
       {
         "tick": 1800,
-        "x": 140.06391949592506,
-        "z": 480.8491996872679,
-        "yaw": 0.8758884230390227,
-        "speed": 47.023224223525105,
-        "state": "f8f5b6f742fb9bcd"
+        "x": 161.68520537465412,
+        "z": 502.35766391502585,
+        "yaw": 0.9960355347883666,
+        "speed": 51.150147972783714,
+        "state": "c205c54e8064c16e"
       },
       {
         "tick": 1920,
-        "x": 178.15942571967176,
-        "z": 509.8582928388065,
-        "yaw": 1.1601269676030714,
-        "speed": 48.067370178789,
-        "state": "cb2ab6962983529f"
+        "x": 209.4264498331996,
+        "z": 516.5195430445319,
+        "yaw": 1.4197224497027263,
+        "speed": 50.793770689464424,
+        "state": "446808dcddc75d04"
       },
       {
         "tick": 2040,
-        "x": 224.96283716889278,
-        "z": 520.3857959420252,
-        "yaw": 1.393699063820128,
-        "speed": 49.23622752169523,
-        "state": "770fc05534458676"
+        "x": 260.1081733414444,
+        "z": 526.8105772840973,
+        "yaw": 1.134671575936163,
+        "speed": 51.83612449575874,
+        "state": "0bf3853837164b45"
       },
       {
         "tick": 2160,
-        "x": 274.7776824263693,
-        "z": 529.2992216389698,
-        "yaw": 1.3938192775319953,
-        "speed": 51.92500089604003,
-        "state": "e24b91d69e9e5e9b"
+        "x": 307.7089857651263,
+        "z": 547.6382311544944,
+        "yaw": 1.4360361992363557,
+        "speed": 51.78633625455731,
+        "state": "4264be96d7391673"
       },
       {
         "tick": 2280,
-        "x": 327.1477203096973,
-        "z": 538.6607600388223,
-        "yaw": 1.3939406811599266,
-        "speed": 54.42458683674226,
-        "state": "de4053516ea757ad"
+        "x": 356.0360477895983,
+        "z": 537.4503090983209,
+        "yaw": 2.098106572655897,
+        "speed": 49.900336721801025,
+        "state": "cac25e193f3cc913"
       },
       {
         "tick": 2400,
-        "x": 380.6574973523684,
-        "z": 537.2603314378418,
-        "yaw": 1.968193526935053,
-        "speed": 53.18411795318957,
-        "state": "63b41aaa00d83228"
+        "x": 400.32465478145815,
+        "z": 511.644746412536,
+        "yaw": 2.098458898265069,
+        "speed": 52.53028718128519,
+        "state": "525381f8dc842e85"
       },
       {
         "tick": 2520,
-        "x": 423.2120976824074,
-        "z": 506.64238593647707,
-        "yaw": 2.2686152436581457,
-        "speed": 53.47290938933219,
-        "state": "0ce4330da8e22b3d"
+        "x": 449.2781443769458,
+        "z": 494.4286733967962,
+        "yaw": 1.6311758844627753,
+        "speed": 52.08582228594446,
+        "state": "871471b501345bef"
       },
       {
         "tick": 2640,
-        "x": 470.79110248399803,
-        "z": 486.0925881397374,
-        "yaw": 1.6617831802010505,
-        "speed": 52.01138705074139,
-        "state": "c10af3fc37740dc4"
+        "x": 501.2370069886196,
+        "z": 486.7956276370889,
+        "yaw": 2.007911832752863,
+        "speed": 52.301907796826484,
+        "state": "ec6b94e7a92b846e"
       },
       {
         "tick": 2760,
-        "x": 522.8700315780707,
-        "z": 478.0684653418753,
-        "yaw": 1.9817274414955675,
-        "speed": 52.611216843541996,
-        "state": "49baee7b8fa50944"
+        "x": 543.3730016501158,
+        "z": 456.4012788549181,
+        "yaw": 2.1997419983528634,
+        "speed": 52.93723223770526,
+        "state": "ad47699dbd9bdac3"
       },
       {
         "tick": 2880,
-        "x": 565.9313074316298,
-        "z": 448.7076260751176,
-        "yaw": 2.0985361224541164,
-        "speed": 52.66653000998481,
-        "state": "4df56f8d46e5e490"
+        "x": 591.6819994055631,
+        "z": 441.0821538875907,
+        "yaw": 1.4621576271762613,
+        "speed": 50.51256661810464,
+        "state": "9cebf5bd6528f200"
       },
       {
         "tick": 3000,
-        "x": 615.2813103417424,
-        "z": 439.43954759793536,
-        "yaw": 1.338350036988819,
-        "speed": 50.112674130717906,
-        "state": "787a7d38c8f0757c"
+        "x": 641.333623491056,
+        "z": 452.50333060275153,
+        "yaw": 1.324528665436887,
+        "speed": 52.210879202381356,
+        "state": "2d695d57340524ab"
       },
       {
         "tick": 3120,
-        "x": 662.7756656755454,
-        "z": 456.79472371824966,
-        "yaw": 1.200591845049003,
-        "speed": 51.83328689534838,
-        "state": "d0377a8120183046"
+        "x": 693.210536623484,
+        "z": 465.54363338147095,
+        "yaw": 1.324528726356855,
+        "speed": 54.7209289244269,
+        "state": "b68e2d8503442be1"
       },
       {
         "tick": 3240,
-        "x": 712.3075594007322,
-        "z": 476.0181659229582,
-        "yaw": 1.2005873546329413,
-        "speed": 54.41611409305895,
-        "state": "ab8202f94a72f11a"
+        "x": 747.4453879983496,
+        "z": 479.2675104300432,
+        "yaw": 1.2890980562954892,
+        "speed": 56.86048708462808,
+        "state": "5ece3cf1d0f9a277"
       },
       {
         "tick": 3360,
-        "x": 764.2130816272904,
-        "z": 496.16379581436183,
-        "yaw": 1.2005731901204775,
-        "speed": 56.80183484284861,
-        "state": "444bd07a47ed74b5"
+        "x": 794.6917137439605,
+        "z": 508.3815937545867,
+        "yaw": 0.8721067566140032,
+        "speed": 56.222854484432695,
+        "state": "424adb2ae7bcb3a5"
       },
       {
         "tick": 3480,
-        "x": 817.9567580848144,
-        "z": 517.0228536966966,
-        "yaw": 1.2005730703652127,
-        "speed": 58.57880353108104,
-        "state": "e0b39014e813dd37"
+        "x": 844.4151386809766,
+        "z": 530.3972366492231,
+        "yaw": 1.5425206789059829,
+        "speed": 53.948960031994346,
+        "state": "aa23de1efc6bf2d5"
       },
       {
         "tick": 3600,
-        "x": 874.5111122758518,
-        "z": 528.7420740653914,
-        "yaw": 1.7110769518356985,
-        "speed": 57.161853315362166,
-        "state": "0e7e16541465e239"
+        "x": 894.1333071295259,
+        "z": 515.9325308387831,
+        "yaw": 2.0729711280263787,
+        "speed": 52.42344874867438,
+        "state": "b6e8b370d2d6d77a"
       },
       {
         "tick": 3720,
-        "x": 924.707673196286,
-        "z": 505.99002272940965,
-        "yaw": 2.1812132100309567,
-        "speed": 55.73942803410953,
-        "state": "b712c080c5e1721e"
+        "x": 941.0131876315791,
+        "z": 490.1896373734436,
+        "yaw": 2.073016243672842,
+        "speed": 54.509329318343504,
+        "state": "b2d24e56bc1c536e"
       },
       {
         "tick": 3840,
-        "x": 971.1876151260205,
-        "z": 473.4758313820592,
-        "yaw": 2.181207717675265,
-        "speed": 57.67677114649205,
-        "state": "0c58608980cf57fd"
+        "x": 989.6755050262198,
+        "z": 463.45549461353147,
+        "yaw": 2.0732271596353766,
+        "speed": 56.509218803052605,
+        "state": "d34804390d4bf042"
       },
       {
         "tick": 3960,
-        "x": 1019.2287830926808,
-        "z": 439.8664602472638,
-        "yaw": 2.1812049337708954,
-        "speed": 59.60062672331634,
-        "state": "3864c792e2848c59"
+        "x": 1036.375259449421,
+        "z": 431.45796128541235,
+        "yaw": 2.4687150129921185,
+        "speed": 56.27433262938847,
+        "state": "128501b031a8c937"
       },
       {
         "tick": 4080,
-        "x": 1067.2855832728505,
-        "z": 403.49599433378484,
-        "yaw": 2.421106487366556,
-        "speed": 60.204490403798516,
-        "state": "00a3e197e07bcb00"
+        "x": 1063.2908711623547,
+        "z": 382.4940010987489,
+        "yaw": 2.670129580980452,
+        "speed": 56.852643901143246,
+        "state": "a86c1d94cacc2265"
       },
       {
         "tick": 4200,
-        "x": 1095.6049936461943,
-        "z": 352.1646421295277,
-        "yaw": 2.727806680723392,
-        "speed": 58.151448955559964,
-        "state": "f73ad4ba1e453160"
+        "x": 1101.5468353627948,
+        "z": 342.97551755785423,
+        "yaw": 2.143941862177935,
+        "speed": 55.429646758764946,
+        "state": "6b20cacad50eff1b"
       },
       {
         "tick": 4320,
-        "x": 1119.1391185254868,
-        "z": 298.5972365271522,
-        "yaw": 2.7273524536177263,
-        "speed": 59.35311091155482,
-        "state": "e8307eca6476bf9e"
+        "x": 1139.4666821014953,
+        "z": 304.2968110336539,
+        "yaw": 2.741062009753961,
+        "speed": 53.666579456998285,
+        "state": "c8718ba9371f7ecd"
       },
       {
         "tick": 4440,
-        "x": 1140.3869468504765,
-        "z": 243.44676557352284,
-        "yaw": 2.999821852354817,
-        "speed": 57.7328723165577,
-        "state": "74542b25986eef08"
+        "x": 1142.8372614698371,
+        "z": 253.4628404554552,
+        "yaw": 3.4928183784398485,
+        "speed": 50.71044262399968,
+        "state": "ab4334a89f9905f3"
       },
       {
         "tick": 4560,
-        "x": 1130.3603515307202,
-        "z": 190.13139149717492,
-        "yaw": 3.6721119539407514,
-        "speed": 53.54989894450468,
-        "state": "a3d7a77839cfa1bb"
+        "x": 1118.442884034818,
+        "z": 209.0176695626918,
+        "yaw": 3.650362612013018,
+        "speed": 51.705362294332964,
+        "state": "5eb876061e914b2c"
       },
       {
         "tick": 4680,
-        "x": 1098.9333994790438,
-        "z": 146.77223090878687,
-        "yaw": 3.613491186970339,
-        "speed": 53.70265982123569,
-        "state": "5aa6e7a95548dc63"
+        "x": 1108.4114838844375,
+        "z": 159.88973976726376,
+        "yaw": 3.1351076127358186,
+        "speed": 50.80544789681953,
+        "state": "bb7ba72c4d71e77c"
       },
       {
         "tick": 4800,
-        "x": 1090.3155233328791,
-        "z": 95.78246214913533,
-        "yaw": 3.114620529268718,
-        "speed": 52.38217268939579,
-        "state": "cadb92a5fc5a5fe6"
+        "x": 1101.762658765705,
+        "z": 109.80508012948015,
+        "yaw": 3.6180299731065806,
+        "speed": 50.16042395445696,
+        "state": "39ad68f1870444f6"
       },
       {
         "tick": 4920,
-        "x": 1083.2533655121304,
-        "z": 44.47192837197697,
-        "yaw": 3.6352007663876957,
-        "speed": 51.40149676865643,
-        "state": "5440164ee2f307b0"
+        "x": 1075.7239314225221,
+        "z": 66.36427738503006,
+        "yaw": 3.5473951565056496,
+        "speed": 51.11487371110111,
+        "state": "43ffc2e27591ebff"
       },
       {
         "tick": 5040,
-        "x": 1056.399980115334,
-        "z": 0.030380451886831694,
-        "yaw": 3.5414029705213186,
-        "speed": 52.32851292815535,
-        "state": "35381c1c2720d8be"
+        "x": 1069.5261072285073,
+        "z": 17.04840035129341,
+        "yaw": 3.131225478105538,
+        "speed": 50.51282064198576,
+        "state": "7eed1eeadddf365f"
       },
       {
         "tick": 5160,
-        "x": 1050.0863434007065,
-        "z": -50.45395679886624,
-        "yaw": 3.1310799894786494,
-        "speed": 51.65260687313514,
-        "state": "93e0a35a8f8e55a0"
+        "x": 1058.1100241056838,
+        "z": -30.912667925835375,
+        "yaw": 3.68575972100372,
+        "speed": 49.500126087311486,
+        "state": "b81a0add9ff07145"
       },
       {
         "tick": 5280,
-        "x": 1039.4294721916253,
-        "z": -99.8429186462046,
-        "yaw": 3.7238359463760102,
-        "speed": 50.36165870864221,
-        "state": "d8c698c24838fea0"
+        "x": 1034.527489208508,
+        "z": -75.23449830747016,
+        "yaw": 3.3788781955081677,
+        "speed": 50.15039044867075,
+        "state": "4a9ae9098f35ce69"
       },
       {
         "tick": 5400,
-        "x": 1010.7245352443572,
-        "z": -142.44932620805605,
-        "yaw": 3.7362150151307887,
-        "speed": 52.470820605971625,
-        "state": "33d55d77245ed772"
+        "x": 1030.6538348157028,
+        "z": -124.85846508802692,
+        "yaw": 3.324293528345021,
+        "speed": 50.05817219316739,
+        "state": "6402bd43b46d032f"
       },
       {
         "tick": 5520,
-        "x": 980.7136786017545,
-        "z": -186.77467106439835,
-        "yaw": 3.7366365272292428,
-        "speed": 54.538713893025275,
-        "state": "7e066086280d97cc"
+        "x": 1006.3845261731577,
+        "z": -165.963100721427,
+        "yaw": 3.9649344597910514,
+        "speed": 48.35316326947607,
+        "state": "5b420b736f6354ab"
       },
       {
         "tick": 5640,
-        "x": 949.5434390528281,
-        "z": -232.69382755376836,
-        "yaw": 3.756161780569319,
-        "speed": 56.38053328046209,
-        "state": "3088cff45bfa69b0"
+        "x": 970.0377036071,
+        "z": -199.6021484400342,
+        "yaw": 3.9656019156617655,
+        "speed": 50.64972167706329,
+        "state": "52e735865f134041"
       },
       {
         "tick": 5760,
-        "x": 906.7211180031128,
-        "z": -265.40845119171973,
-        "yaw": 4.42453801767556,
-        "speed": 53.06175495976673,
-        "state": "eee5d0f0342c6b3d"
+        "x": 932.0466953399913,
+        "z": -234.7207273646984,
+        "yaw": 3.966162635615213,
+        "speed": 52.775176365443386,
+        "state": "baee8ccf4bd66929"
       },
       {
         "tick": 5880,
-        "x": 854.2504910333948,
-        "z": -272.57584622080293,
-        "yaw": 4.577762103454755,
-        "speed": 53.88680334417034,
-        "state": "16b4faa79530d36d"
+        "x": 891.8600304385909,
+        "z": -270.2373544305679,
+        "yaw": 4.151714960793841,
+        "speed": 53.875622832006,
+        "state": "2067c3de70fc83b8"
       },
       {
         "tick": 6000,
-        "x": 807.2593878873832,
-        "z": -294.8715096319914,
-        "yaw": 4.037582472866745,
-        "speed": 52.51544784043497,
-        "state": "ebc9a8050a612b70"
+        "x": 841.6027271009071,
+        "z": -283.8074742575092,
+        "yaw": 4.629410237039595,
+        "speed": 52.82446978044211,
+        "state": "afb677422e482c8e"
       },
       {
         "tick": 6120,
-        "x": 763.033679935417,
-        "z": -323.2437372439238,
-        "yaw": 4.4531043289996655,
-        "speed": 52.16466111372905,
-        "state": "3a49db7f1988b835"
+        "x": 790.7075759253714,
+        "z": -296.1580993363873,
+        "yaw": 4.122257875722004,
+        "speed": 51.95146128379567,
+        "state": "947873f631398759"
       },
       {
         "tick": 6240,
-        "x": 711.2612831006564,
-        "z": -329.3419315167596,
-        "yaw": 4.558006319278198,
-        "speed": 52.95959515866792,
-        "state": "1be06b580c1d61e2"
+        "x": 749.1488527123304,
+        "z": -327.8684029586118,
+        "yaw": 4.195673362110574,
+        "speed": 52.60533056366296,
+        "state": "3897c0d9cfe0f940"
       },
       {
         "tick": 6360,
-        "x": 665.5680371992081,
-        "z": -352.17897319882115,
-        "yaw": 4.04204981848002,
-        "speed": 51.711832751624854,
-        "state": "562a02183ae2dd8c"
+        "x": 699.4169908289556,
+        "z": -339.56917583791494,
+        "yaw": 4.628725001181987,
+        "speed": 51.95768559200277,
+        "state": "b5c0560b16831e1d"
       },
       {
         "tick": 6480,
-        "x": 620.3530427434899,
-        "z": -375.4052867492548,
-        "yaw": 4.6132235372538375,
-        "speed": 50.477017759142036,
-        "state": "75c5a1d48fecb2eb"
+        "x": 650.2282573935521,
+        "z": -353.5878262527374,
+        "yaw": 4.099096989351517,
+        "speed": 51.00477896824036,
+        "state": "61b62dac9867ac27"
       },
       {
         "tick": 6600,
-        "x": 569.5052507583574,
-        "z": -375.0191958503043,
-        "yaw": 4.736318340190215,
-        "speed": 51.91318024817405,
-        "state": "434063a06f82d929"
+        "x": 606.2685154435651,
+        "z": -380.0540658813818,
+        "yaw": 4.449222955269909,
+        "speed": 51.06775110594856,
+        "state": "215630c084d11969"
       },
       {
         "tick": 6720,
-        "x": 520.129179604218,
-        "z": -386.9612415663888,
-        "yaw": 4.2807214241795695,
-        "speed": 51.41720376723541,
-        "state": "313db4097dd48c59"
+        "x": 556.1448117103658,
+        "z": -380.737519409556,
+        "yaw": 4.790373497022105,
+        "speed": 51.10462308057117,
+        "state": "9ca712eb35cd2d1a"
       },
       {
         "tick": 6840,
-        "x": 470.9499222242207,
-        "z": -398.020047236725,
-        "yaw": 4.87377572586139,
-        "speed": 50.07525713679784,
-        "state": "3e5e58ff81b02863"
+        "x": 505.58084624815126,
+        "z": -384.6660147259214,
+        "yaw": 4.33001443343276,
+        "speed": 50.64345330324765,
+        "state": "bf91c42438318656"
       },
       {
         "tick": 6960,
-        "x": 422.0880621129306,
-        "z": -385.130363959562,
-        "yaw": 4.979825320185522,
-        "speed": 51.601259020163674,
-        "state": "3fda084250dfe96d"
+        "x": 456.91635937469664,
+        "z": -399.2754936712104,
+        "yaw": 4.722438318791635,
+        "speed": 50.512172816496204,
+        "state": "5a57dd0129bf7edf"
       },
       {
         "tick": 7080,
-        "x": 371.65890234109946,
-        "z": -385.56463163747134,
-        "yaw": 4.527492707689001,
-        "speed": 51.11452473588923,
-        "state": "9383d10f72bc9f66"
+        "x": 408.6196797457399,
+        "z": -387.2306455479828,
+        "yaw": 5.033451552157827,
+        "speed": 50.776485316087815,
+        "state": "e09f7937aa6466b2"
       },
       {
         "tick": 7200,
-        "x": 321.7268132780753,
-        "z": -383.52306090747936,
-        "yaw": 5.142672007610174,
-        "speed": 49.66765872344399,
-        "state": "9b6b50b7409ba3b8"
+        "x": 358.92344310881396,
+        "z": -379.5609017725412,
+        "yaw": 4.5693973404389485,
+        "speed": 50.29257627672129,
+        "state": "3b601b51e44bf161"
       },
       {
         "tick": 7320,
-        "x": 277.3274943309532,
-        "z": -360.15880503718745,
-        "yaw": 5.044906408243744,
-        "speed": 50.55824839667864,
-        "state": "476f9fa0a801826e"
+        "x": 308.59434987529704,
+        "z": -381.4650381414166,
+        "yaw": 4.9912002240413536,
+        "speed": 50.04710107168796,
+        "state": "a60e550aa7511e83"
       },
       {
         "tick": 7440,
-        "x": 228.00618685057327,
-        "z": -356.63848186924685,
-        "yaw": 4.677581167139894,
-        "speed": 50.31792498221584,
-        "state": "2538c0525dcaeba4"
+        "x": 264.2244780506388,
+        "z": -358.98588047202674,
+        "yaw": 5.189425779425031,
+        "speed": 50.671311901532945,
+        "state": "b09d3600b021913f"
       },
       {
         "tick": 7560,
-        "x": 179.9127548794139,
-        "z": -346.4889473420179,
-        "yaw": 5.219062947499462,
-        "speed": 49.41832158349342,
-        "state": "7f6d719db2bdc5cf"
+        "x": 215.87634789224623,
+        "z": -350.9073369563504,
+        "yaw": 4.6741326399055465,
+        "speed": 49.6958132757008,
+        "state": "21ad220bf7f76895"
       },
       {
         "tick": 7680,
-        "x": 134.6332791505698,
-        "z": -325.3979998067633,
-        "yaw": 4.871520594861357,
-        "speed": 49.79272847383897,
-        "state": "7570082de02b4447"
+        "x": 166.70890531560974,
+        "z": -345.79921122796316,
+        "yaw": 5.165066409077833,
+        "speed": 49.11129484530088,
+        "state": "88c4c67ec06a18c8"
       },
       {
         "tick": 7800,
-        "x": 85.06797287326955,
-        "z": -325.2634859752236,
-        "yaw": 4.780359568865259,
-        "speed": 49.933460940054964,
-        "state": "84015654c29a5537"
+        "x": 122.47862266142081,
+        "z": -322.9230529729483,
+        "yaw": 5.028928263849208,
+        "speed": 50.172330477542936,
+        "state": "85d45ad60ce44bd3"
       },
       {
         "tick": 7920,
-        "x": 41.960285010648484,
-        "z": -305.77810096431443,
-        "yaw": 5.567916234995025,
-        "speed": 47.18642450060149,
-        "state": "c05f1cb3823a765e"
+        "x": 73.39892251425549,
+        "z": -319.34725465477106,
+        "yaw": 4.776332432751926,
+        "speed": 49.70277408666664,
+        "state": "50356bd51f6b9a48"
       },
       {
         "tick": 8040,
-        "x": 15.856716641543374,
-        "z": -266.1811274710147,
-        "yaw": 5.722103723894921,
-        "speed": 48.48591665001021,
-        "state": "2dc1a48daa670001"
+        "x": 30.092038791618425,
+        "z": -300.2579951727646,
+        "yaw": 5.554196383221883,
+        "speed": 47.1207443678791,
+        "state": "d4a7a2497b55d122"
       },
       {
         "tick": 8160,
-        "x": -6.229101878684194,
-        "z": -222.68079800162653,
-        "yaw": 6.116747062762017,
-        "speed": 48.446548328105365,
-        "state": "e18b5f2469e6ae35"
+        "x": 11.180877527628368,
+        "z": -258.8178207078815,
+        "yaw": 6.011886714097847,
+        "speed": 46.4796350037101,
+        "state": "599fa5a5191e9895"
       },
       {
         "tick": 8280,
-        "x": 0.4107612199117308,
-        "z": -176.3670879177137,
-        "yaw": 6.588325211546893,
-        "speed": 47.653009585836315,
-        "state": "6696fe855211906d"
+        "x": -1.5724135593743325,
+        "z": -212.96909852022893,
+        "yaw": 6.011883001268173,
+        "speed": 48.54632079093892,
+        "state": "618c50db6c492c23"
       },
       {
         "tick": 8400,
-        "x": 2.89470351271915,
-        "z": -129.9180453440222,
-        "yaw": 6.024323432949207,
-        "speed": 46.80917291927242,
-        "state": "7daf9ea34a332a4e"
+        "x": -2.5476193050425087,
+        "z": -165.5546910820597,
+        "yaw": 6.5445318663750776,
+        "speed": 47.81754861072726,
+        "state": "73ba854c4b3a040e"
       },
       {
         "tick": 8520,
-        "x": -6.1085873561619275,
-        "z": -83.3893169908093,
-        "yaw": 6.366617450800415,
-        "speed": 47.31384338949166,
-        "state": "5b04eac55e04b718"
+        "x": 5.995925922760596,
+        "z": -118.08730493853275,
+        "yaw": 6.16577969751795,
+        "speed": 48.05149546470826,
+        "state": "4afdcf85486636f7"
       },
       {
         "tick": 8640,
-        "x": 4.846445242768653,
-        "z": -37.32910970556545,
-        "yaw": 6.458991127738372,
-        "speed": 48.114675579788944,
-        "state": "2130a1c45aad3ceb"
+        "x": -5.134606682320303,
+        "z": -71.11167278579798,
+        "yaw": 6.138775831417151,
+        "speed": 48.93171258722299,
+        "state": "afb58a9fe431af57"
       },
       {
         "tick": 8760,
-        "x": -1.0677289605465135,
-        "z": 9.07690719291512,
-        "yaw": 6.0107348585270435,
-        "speed": 47.684140796038115,
-        "state": "2c3d33e763d936b3"
+        "x": 1.4744740192700458,
+        "z": -23.808441015884444,
+        "yaw": 6.544328749319247,
+        "speed": 48.685874813801505,
+        "state": "19dc1a4e59e1e718"
       }
     ]
   }

@@ -3,7 +3,7 @@ import '../kit/kit.css';
 import './menu.css';
 import { CARS } from '../../data/cars';
 import type { BoardCourse } from '../../online/api';
-import type { SaveStore } from '../../save/store';
+import { paintFor, setPaint, type SaveStore } from '../../save/store';
 import type { CarSpec } from '../../sim/vehicle/types';
 import { h } from '../kit/dom';
 import { FocusScope, type FocusMark } from '../kit/focus';
@@ -102,7 +102,7 @@ function still(view: HTMLElement, was: Still): void {
  * - ctx(MenuContext): 저장 데이터(`save`), 고른 차(`car`·`selectCar`·`selectPaint`), 전환(`go`·`back` — 아래 "뒤로 가기",
  *   계정 화면은 `openAccount(의도)` — 화면은 `accountIntent`로 읽고 할 일을 마치면 `closeAccount`, 랭킹 화면은 `openLeaderboard(코스)` — 화면은 `boardCourse`로 읽고
  *   줄을 고르면 `openChallenge(코스)`로 그 코스의 기록 도전 설정),
- *   게임 동작(`startRace`·`startChallenge`·`restart`·`toMenu`·`toChallengeSetup`·`resume`·`on.previewConditions`),
+ *   게임 동작(`startRace`·`startChallenge`·`restart`·`toMenu`·`toSetup`·`resume`·`on.previewConditions`),
  *   지금 준비 중인 종류(`preparing` — 레이스 설정·기록 도전 중 마지막으로 연 것, 친구 방에 있으면 방), 포커스 범위(`focus`), `setPrompts`.
  * - 돌려주는 ScreenHandle: `prompts`(조작 안내 줄), `focus?`(처음 포커스할 항목), `onKey?`(공통 처리보다 먼저, true면 끝),
  *   `dispose?`(정리).
@@ -150,7 +150,6 @@ export class Menu {
   private view: HTMLElement | null = null;
   private handle: ScreenHandle | null = null;
   private carIndex: number;
-  private paintIndex: number;
   /** 지금 준비 중인 종류(마지막으로 연 설정 화면). 차를 다 고르고 돌아갈 곳·품질 안내의 출발이 따른다. */
   private preparing: RaceKind = 'race';
   /** 계정 화면을 연 까닭(마지막 openAccount · 로그인 문). */
@@ -171,8 +170,6 @@ export class Menu {
     this.save = save;
     this.on = handlers;
     this.carIndex = Math.max(0, CARS.findIndex((c) => c.id === save.data.last.carId));
-    const paint = save.data.last.paint;
-    this.paintIndex = Math.max(0, PAINTS.findIndex((p) => p.color === paint));
     this.bar = new PromptBar(this.root, 'mn-bar');
     this.focus = new FocusScope(this.root);
     this.ctx = this.makeContext();
@@ -194,14 +191,15 @@ export class Menu {
     return CARS[this.carIndex]!;
   }
 
+  /** 지금 타는 차의 색(차마다 저장한다). 기본 색이면 undefined. */
   get paint(): number | undefined {
-    return PAINTS[this.paintIndex]!.color;
+    return paintFor(this.save.data, this.car.id);
   }
 
-  /** 화면을 바로 띄운다(앱이 부른다: 타이틀·메인·결과·일시정지). 지나온 이력은 버린다. */
-  show(screen: MenuScreen): void {
+  /** 화면을 바로 띄운다(앱이 부른다: 타이틀·메인·결과·일시정지). 지나온 이력은 버린다. mark = 포커스를 둘 자리(페이지를 다시 열기 전의 자리). */
+  show(screen: MenuScreen, mark: FocusMark | null = null): void {
     this.history.clear();
-    this.open(screen);
+    this.open(screen, mark);
   }
 
   /** 숨긴다. fade = 바로 닫되 지금 모습만 서서히 옅어진다(대기실에서 장면이 끊기지 않고 레이스로 이어질 때). */
@@ -258,7 +256,7 @@ export class Menu {
       d.last.trackId = course.trackId;
       d.last.weather = weather;
     });
-    if (this.boardFrom === 'results') this.ctx.toChallengeSetup();
+    if (this.boardFrom === 'results') this.ctx.toSetup('challenge');
     else {
       this.history.forget('challenge');
       this.open('challenge');
@@ -299,6 +297,7 @@ export class Menu {
    * was가 있으면 같은 화면을 조용히 다시 그린다(redraw — still): 진입 연출 없이, 스크롤 영역(.k-scroll)은 차례대로 그 자리 그대로(개수가 같을 때).
    */
   private open(screen: MenuScreen, mark: FocusMark | null = null, was?: Still): void {
+    const from = this.visible ? this.screen : undefined;
     const gate = this.loginGate(screen);
     if (gate) {
       this.history.forget(gate.then);
@@ -341,6 +340,7 @@ export class Menu {
     else stagger(view);
     this.bar.set(handle.prompts);
     this.focus.reset(view, handle.focus, mark, !was);
+    if (from === 'settings' && screen === 'main') this.on.leftSettings?.(this.focus.mark());
   }
 
   /**
@@ -410,9 +410,9 @@ export class Menu {
   private makeContext(): MenuContext {
     // 화면 모듈에는 메뉴 자신이 아니라 필요한 것만 넘긴다.
     const menu = this;
-    const toChallengeSetup = (): void => {
+    const toSetup = (kind: RaceKind): void => {
       this.on.backToMenu();
-      this.show('challenge');
+      this.show(kind === 'challenge' ? 'challenge' : 'setup');
     };
     return {
       save: this.save,
@@ -423,9 +423,6 @@ export class Menu {
       },
       get carIndex() {
         return menu.carIndex;
-      },
-      get paintIndex() {
-        return menu.paintIndex;
       },
       get preparing() {
         return menu.on.online?.room?.view() ? 'room' : menu.preparing;
@@ -455,8 +452,8 @@ export class Menu {
         this.on.preview(this.car.id, this.paint);
       },
       selectPaint: (index) => {
-        this.paintIndex = Math.min(PAINTS.length - 1, Math.max(0, index));
-        this.save.update((d) => (d.last.paint = this.paint));
+        const { color } = PAINTS[Math.min(PAINTS.length - 1, Math.max(0, index))]!;
+        this.save.update((d) => setPaint(d, this.car.id, color));
         this.on.preview(this.car.id, this.paint);
       },
       startRace: () => this.start('race'),
@@ -465,7 +462,7 @@ export class Menu {
         // 기록 도전 다시 시작도 로그인 문을 지난다: 그사이 다른 탭에서 로그아웃했으면 메뉴로 돌아가 기록 도전 설정을 연다(문이 계정 화면으로).
         // 자동 주행은 손님도 메모리 사본으로 달리므로 문 없이 다시 시작한다(주행 중 ⌫와 같다).
         if (this.on.raceKind?.() === 'challenge' && !this.on.autopilot && this.loginGate('challenge')) {
-          toChallengeSetup();
+          toSetup('challenge');
           return;
         }
         this.hide();
@@ -475,7 +472,7 @@ export class Menu {
         this.on.backToMenu();
         this.show('main');
       },
-      toChallengeSetup,
+      toSetup,
       resume: () => {
         this.hide();
         this.on.resume();
@@ -499,7 +496,7 @@ export class Menu {
       this.open('challenge');
       return;
     }
-    if (this.screen !== 'quality' && this.on.qualityAdvice?.()) {
+    if (this.screen !== 'quality' && this.on.qualityAdvice?.(true)) {
       this.preparing = kind;
       this.go('quality');
       return;

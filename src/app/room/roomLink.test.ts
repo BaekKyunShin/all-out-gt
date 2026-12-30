@@ -9,7 +9,7 @@ import type { RoomView, SeatView } from '../../online/room/protocol';
 import { ROOM_BUILD } from '../../online/room/version';
 import type { RoomAnswer, RoomEntryAnswer, RoomRequest } from '../../online/types';
 import { FakeWindow, MemStorage } from '../../save/storageTestKit';
-import { SaveStore } from '../../save/store';
+import { SaveStore, setPaint } from '../../save/store';
 import { RoomLink, type RoomLinkView } from './roomLink';
 
 /** 게임이 쥐는 방 연결: 로그인 · 저장된 차 · 겹치는 부름을 가짜 소켓으로 본다. 소켓이 끊기고 다시 이어지는 것은 client 시험의 일이다. */
@@ -80,7 +80,7 @@ function bench({ loggedIn = true } = {}) {
       await b.ticket(code);
       b.welcome(code, mine);
     },
-    pick: (carId: string, paint?: number): void => save.update((d) => { Object.assign(d.last, { carId, paint }); }),
+    pick: (carId: string, paint?: number): void => save.update((d) => { d.last.carId = carId; setPaint(d, carId, paint); }),
     /** 끊겨서 열 번을 다 해 보고 그친다. */
     async giveUp(): Promise<void> {
       b.socket.shut();
@@ -120,7 +120,7 @@ describe('들어가기', () => {
 
   it('첫인사에 게임 버전과 저장된 차를 싣고, 새 방은 마지막에 고른 트랙과 조건으로 2랩이다', async () => {
     const b = bench();
-    b.save.update((d) => { Object.assign(d.last, { carId: 'mazda-rx7', paint: 0x2366c4, trackId: 'city', timeOfDay: 'night', weather: 'rain', laps: 10 }); });
+    b.save.update((d) => { Object.assign(d.last, { carId: 'mazda-rx7', trackId: 'city', timeOfDay: 'night', weather: 'rain', laps: 10 }); d.paints = { 'mazda-rx7': 0x2366c4, 'bmw-m4-csl': 0xb5121b }; });
     b.link.create();
     await b.ticket();
     expect(helloOf(b.socket)).toMatchObject({
@@ -621,6 +621,16 @@ describe('내 차', () => {
     b.save.update((d) => { d.last.trackId = 'city'; });
     b.pick('mazda-rx7', 0xffffff);
     expect(b.socket.said).toEqual([{ t: 'car', ...RX7 }, { t: 'car', ...RX7, paint: 0xffffff }]);
+  });
+
+  it('차마다 저장한 색을 싣는다: 다른 차로 바꾸면 그 차의 색이 간다. 타지 않는 차의 색은 알리지 않는다', async () => {
+    const b = bench();
+    await b.stand();
+    b.pick('mazda-rx7', 0xf2c000);
+    b.save.update((d) => { d.last.carId = SVJ.carId; });
+    b.save.update((d) => { setPaint(d, 'mazda-rx7', 0x2366c4); });
+    b.save.update((d) => { d.last.carId = 'mazda-rx7'; });
+    expect(b.socket.said).toEqual([{ t: 'car', ...RX7, paint: 0xf2c000 }, { t: 'car', ...SVJ }, { t: 'car', ...RX7, paint: 0x2366c4 }]);
   });
 
   it('차고에서 넘겨 보는 동안은 알리지 않고, 나올 때 고른 차만 알린다(친구들 PC가 지나친 차까지 받지 않게)', async () => {

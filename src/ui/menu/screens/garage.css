@@ -338,14 +338,11 @@
     min-height: var(--done-h);
   }
 }
-/* 색상 단계: 눈이 색으로 가게 차 띠를 가라앉힌다. 누르면 돌아간다. */
-.mn-strip__group {
-  transition: opacity 200ms linear;
-}
-.is-painting .mn-strip__group {
+/* 색상 단계: 눈이 색으로 가게 차 띠를 가라앉힌다(칠하는 차만 빼고 — 고른 색이 그 그림에도 보인다). 누르면 돌아간다. */
+.is-painting :is(.mn-strip__tag, .mn-strip__car:not(.is-selected)) {
   opacity: 0.34;
 }
-.is-painting .mn-strip:hover .mn-strip__group {
+.is-painting .mn-strip:hover :is(.mn-strip__tag, .mn-strip__car:not(.is-selected)) {
   opacity: 0.7;
 }
 /* 둘러보는 동안: 아직 색상 단계가 아니라 가라앉힌다. 마우스로 누르면 그 차로 바꾸고 칠한다. */
@@ -459,7 +456,9 @@
   white-space: nowrap;
   color: var(--mute);
   cursor: pointer;
-  transition: color var(--t-plate) linear;
+  transition:
+    color var(--t-plate) linear,
+    opacity 200ms linear;
 }
 .mn-strip__letter {
   font-size: var(--fs-28);
@@ -516,6 +515,7 @@
   letter-spacing: -0.01em;
   white-space: nowrap;
   color: var(--mute);
+  transition: opacity 200ms linear;
 }
 .mn-strip__name {
   overflow: hidden;
@@ -546,7 +546,7 @@
   vertical-align: 0.06em;
 }
 
-/* 옆모습: 같은 크기·같은 접지선. 보고 있는 차만 또렷하고 나머지는 가라앉힌다. */
+/* 옆모습: 같은 크기·같은 접지선. 보고 있는 차만 또렷하고 나머지는 가라앉힌다 — 저마다 고른 색은 알아볼 만큼만. */
 .mn-strip__img {
   position: absolute;
   left: 0;
@@ -554,8 +554,8 @@
   width: 100%;
   max-width: none;
   aspect-ratio: var(--thumb-ratio);
-  opacity: 0.5;
-  filter: saturate(0.35) brightness(0.92);
+  opacity: 0.62;
+  filter: saturate(0.7) brightness(0.92);
   transition:
     opacity 200ms linear,
     filter 200ms linear;
@@ -563,12 +563,12 @@
 }
 /* 지금 타는 차는 둘러보는 동안에도 줄에서 조금 더 보인다(보고 있는 차보다는 가라앉힌다). */
 .mn-strip__car.is-owned .mn-strip__img {
-  opacity: 0.68;
-  filter: saturate(0.6);
+  opacity: 0.8;
+  filter: saturate(0.9);
 }
 .mn-strip__car.is-focus .mn-strip__img {
-  opacity: 0.82;
-  filter: saturate(0.75);
+  opacity: 0.88;
+  filter: saturate(0.9);
 }
 .mn-strip__car.is-selected .mn-strip__img {
   opacity: 1;
@@ -579,7 +579,8 @@
   .mn-strip,
   .mn-strip__track,
   .mn-strip__img,
-  .mn-strip__group,
+  .mn-strip__tag,
+  .mn-strip__car,
   .mn-garage__swatches {
     transition: none;
   }

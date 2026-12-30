@@ -11,6 +11,7 @@ import { buildCanyonScenery } from './scenery/canyon';
 import { CanyonFiles } from './scenery/canyon/files';
 import { floodlit } from './scenery/land/floodlights';
 import type { LampHead } from './lampLights';
+import { buildCornerSigns } from './scenery/cornerSigns';
 import { guardrailGroup } from './scenery/land/rail';
 import type { LandScenery } from './scenery/land/scenery';
 import { buildCityScenery } from './scenery/city';
@@ -110,6 +111,8 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
   // 해안 도로(바다 쪽 구간): 낮은 방호벽(광고판 없음) + 그 위 유리 난간, 철망 펜스는 거기서 끝난다.
   const low = city?.plan.seaside;
   if (!land) add(buildWallGeometry(track, 0.95, 0.35, low), createWallMaterial({ startS: def.startS, length: track.length }), true);
+  const signs = def.cornerSigns && buildCornerSigns(track, def.cornerSigns, lit);
+  if (signs) group.add(signs.group);
   if (land && rail) {
     group.add(land.group, rail.group);
   } else if (city) {
@@ -162,6 +165,7 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
       city?.dispose();
       land?.dispose();
       rail?.dispose();
+      signs?.dispose();
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
     },

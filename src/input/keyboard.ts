@@ -30,7 +30,7 @@ export const DEFAULT_BINDINGS: Readonly<Record<Action, readonly string[]>> = {
   camera: ['KeyC'],
   reset: ['KeyR'],
   pause: ['Escape'],
-  /** 기록 도전 다시 시작(맥 자판에는 'delete'라고 적힌 키). */
+  /** 기록 도전 다시 시작(맥 자판의 ⌫ — 이름은 src/ui/kit/platform.ts). 방향키 위쪽의 Delete는 넣지 않는다. */
   retry: ['Backspace'],
   /** 기록 도전 안내 카드 닫기. */
   confirm: ['Enter', 'NumpadEnter'],
@@ -42,7 +42,16 @@ export const DEFAULT_BINDINGS: Readonly<Record<Action, readonly string[]>> = {
 interface KeyEventLike extends Event {
   code: string;
   repeat: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
 }
+
+/**
+ * 브라우저의 단축키인가: ⌘ · Ctrl · Alt와 함께 누른 글자 키(⌘R 새로 고침 · ⌘C 복사 · ⌘[ 뒤로). 막지도 게임 키로 읽지도 않는다.
+ * 방향키 · Space 같은 운전 키는 넣지 않는다 — Ctrl에 손을 얹고 달리는 사람이 조작을 잃는다.
+ */
+const isShortcut = (e: KeyEventLike): boolean => (e.ctrlKey || e.metaKey || e.altKey) === true && /^(Key|Bracket)/.test(e.code);
 
 /**
  * 글을 쓰는 칸(개발용 조절판의 입력칸 등)인가: 거기서 친 키는 게임이 가로채지 않는다.
@@ -74,6 +83,7 @@ export class KeyboardInput {
   private readonly onDown = (e: Event): void => {
     if (isEditable(e.target)) return;
     const k = e as KeyEventLike;
+    if (isShortcut(k)) return;
     if (this.gameCodes.has(k.code)) e.preventDefault?.();
     if (!k.repeat && !this.down.has(k.code)) this.pressed.add(k.code);
     this.down.add(k.code);

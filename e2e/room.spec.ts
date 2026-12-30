@@ -109,6 +109,10 @@ test('초대 링크 → 로그인 문(누구의 방인지) → 계정 만들기 
   await pc.keyboard.type(PASSWORD);
   await pc.keyboard.press('Enter');
   await pc.keyboard.type(PASSWORD);
+  // 나이 확인: 그 자리로 → 표시
+  await pc.keyboard.press('Enter');
+  await pc.keyboard.press('Enter');
+  await expect(card.getByRole('checkbox', { name: '만 14세 이상입니다' })).toBeChecked();
   const signup = apiPost(pc, 'signup', 10_000);
   await pc.keyboard.press('Enter');
   expect((await signup).status(), SIGNUP_LIMITED).toBe(200);

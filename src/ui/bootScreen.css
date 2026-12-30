@@ -1,0 +1,45 @@
+/*
+ * 로딩 화면 안내의 키캡 줄과 단추(bootScreen.ts tell). 로딩 화면의 나머지 모양은 index.html에 있다 — 이것은 게임 CSS가 온 뒤에만 뜬다.
+ */
+/* 누를 키: 하나뿐인 할 일이라 첫 줄과 같은 크기와 색이다(흐린 작은 글이면 사진과 로고 때문에 로딩으로 알고 기다린다). */
+.boot-keys {
+  display: block;
+  margin-top: max(calc(8 * var(--px)), calc(14 * var(--u)));
+}
+.boot-keys .k-key {
+  --key-h: max(calc(22 * var(--px)), calc(30 * var(--u)));
+  margin-right: calc(2 * var(--u));
+  font-size: max(calc(13 * var(--px)), calc(16 * var(--u)));
+  vertical-align: 0.02em;
+}
+/* 권하지 않는 길: 품질 안내의 「그대로 출발」처럼 얇은 테두리만. */
+.boot-act {
+  appearance: none;
+  display: block;
+  min-height: max(calc(40 * var(--px)), calc(56 * var(--u)));
+  margin: calc(24 * var(--u)) 0 0;
+  padding: 0 calc(28 * var(--u));
+  border: 1px solid var(--faint);
+  border-radius: var(--r-plate);
+  outline: none;
+  background: transparent;
+  color: var(--paper);
+  font: inherit;
+  cursor: pointer;
+  /* #boot은 마우스를 통과시킨다. */
+  pointer-events: auto;
+}
+.boot-act:hover,
+.boot-act:focus-visible {
+  background: var(--paper);
+  color: var(--ink);
+}
+/* 단추까지는 로고 아래(타이틀의 조작 안내 자리)에 다 들지 않는다: 묶음을 화면 아래 선에 맞추고 로고를 글의 높이만큼 올린다. */
+#boot.is-failed .boot-mark:has(.boot-act) {
+  bottom: var(--safe-y);
+}
+#boot.is-failed .boot-mark:has(.boot-act) .boot-status {
+  position: relative;
+  top: 0;
+  margin-top: calc(24 * var(--u));
+}

@@ -126,7 +126,7 @@ describe.each(SIZES)('작은 창 %i×%i', (w, h) => {
     for (const [i, name] of names.entries()) {
       expect(clashes(), name).toEqual([]);
       // 레이스를 버리는 항목은 한 번 누르면 옆 한 줄이 되묻는 말로 길어진다
-      if (kind === 'race' && ['다시 시작', '메뉴로'].includes(name)) {
+      if (kind === 'race' && ['다시 시작', '트랙·차 바꾸기', '메뉴로'].includes(name)) {
         await press('{Enter}');
         await settle();
         expect(clashes(), `${name} 되묻기`).toEqual([]);
@@ -187,6 +187,18 @@ describe.each(SIZES)('작은 창 %i×%i', (w, h) => {
       await settle();
       expect(clashes(), tab.textContent!).toEqual([]);
     }
+  });
+
+  it('로그인 문으로 연 계정 만들기(까닭 한 줄까지 — 카드가 가장 높다): 카드가 아래 조작 안내 줄을 덮지 않는다', async () => {
+    bench.account.clear();
+    m.menu.show('main');
+    m.menu.go('challenge');
+    m.$$('.ol-card .k-seg__opt').find((e) => e.textContent === '계정 만들기')!.click();
+    await settle();
+    expect([m.screen(), m.$('.ol-card')!.dataset.mode, m.$('.ol-card__reason')!.hidden]).toEqual(['account', 'signup', false]);
+    expect(clashes()).toEqual([]);
+    const card = boxOf(m.$('.ol-card')!);
+    for (const t of texts()) if (t.el.closest('.mn-bar')) expect(over(t.box, card), t.text).toBe(false);
   });
 
   it('차 고르기: 어느 차를 보든 이름이 제목에 닿지 않고, 색상 단계의 「완료」가 견본을 덮지 않는다', async () => {

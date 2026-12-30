@@ -39,6 +39,8 @@ export class SkillChainMeter {
   private readonly popGrade: HTMLSpanElement;
   private readonly popGain: HTMLSpanElement;
   private readonly live: ClassSlot;
+  /** 확정된 뒤 다음 체인까지. 총점 판이 서서히가 아니라 바로 비켜나 같은 자리의 +총점과 겹치지 않는다. */
+  private readonly banked: ClassSlot;
   private readonly broken: ClassSlot;
   private readonly hurry: ClassSlot;
   private readonly holding: ClassSlot;
@@ -52,6 +54,8 @@ export class SkillChainMeter {
   private shown = 0;
   private isLive = false;
   private popAnims: Animation[] = [];
+  /** 떠 있는 +총점이 게이지로 날아가는 중인가(닿으면 게이지가 빛난다). */
+  private popFlies = false;
 
   constructor(parent: HTMLElement, links: SkillChainLinks) {
     this.links = links;
@@ -59,6 +63,7 @@ export class SkillChainMeter {
     root.dataset.mult = '1';
     root.setAttribute('aria-hidden', 'true');
     this.live = new ClassSlot(root, 'is-live');
+    this.banked = new ClassSlot(root, 'is-banked');
     this.broken = new ClassSlot(root, 'is-broken');
     this.hurry = new ClassSlot(root, 'is-hurry');
     this.holding = new ClassSlot(root, 'is-holding');
@@ -92,6 +97,8 @@ export class SkillChainMeter {
       this.brokenTimer = 0;
       this.broken.set(false);
       this.tag.set('SKILL CHAIN');
+      this.endPop();
+      this.banked.set(false);
       this.live.set(true);
       this.isLive = true;
       const m = chain.multiplier;
@@ -124,7 +131,8 @@ export class SkillChainMeter {
 
   /** 기술 하나를 이었다: 맨 위에 이름과 +점수 줄을 붙이고 판을 번쩍인다. */
   link(l: ChainHudLink): void {
-    // 새 체인의 첫 기술이면 지난 체인의 줄을 지운다.
+    // 새 체인의 첫 기술이면 지난 체인의 +총점을 바로 끝내고 줄을 지운다: 점수 두 개가 한자리에 포개지지 않게.
+    this.endPop();
     if (!this.isLive && this.brokenTimer <= 0) this.clearFeed();
     const line = h('div', 'hud-sc__line');
     h('span', 'hud-sc__label', line, l.label);
@@ -169,6 +177,7 @@ export class SkillChainMeter {
 
   private fail(points: number): void {
     this.brokenTimer = BROKEN_HOLD;
+    this.banked.set(false);
     this.broken.set(true);
     this.live.set(true);
     this.hurry.set(false);
@@ -192,21 +201,19 @@ export class SkillChainMeter {
   }
 
   private bank(points: number, multiplier: number): void {
+    this.endPop();
+    this.banked.set(true);
     this.live.set(false);
     this.isLive = false;
     this.brokenTimer = 0;
     this.broken.set(false);
-    for (const a of this.popAnims) {
-      a.onfinish = null;
-      a.cancel();
-    }
     this.popGain.textContent = `+${formatPoints(points)}`;
     this.popGrade.textContent = multiplier > 1 ? `SKILL CHAIN ×${multiplier}` : 'SKILL CHAIN';
     this.pop.hidden = false;
     // ×1이면 니트로 보너스가 없으므로 제자리에서 사라진다.
     const to = multiplier > 1 && !this.reducedMotion() ? this.links.target() : null;
     const { dx, dy } = flightDelta(this.popGain, to);
-    const flies = dx !== 0 || dy !== 0;
+    this.popFlies = dx !== 0 || dy !== 0;
     const timing: KeyframeAnimationOptions = { duration: POP_MS, fill: 'forwards' };
     const main = this.pop.animate(popFlightFrames(dx, dy, FLY_FROM), timing);
     const grade = this.popGrade.animate(
@@ -221,19 +228,28 @@ export class SkillChainMeter {
     );
     this.popAnims = [main, grade];
     main.onfinish = () => {
-      for (const a of this.popAnims) a.cancel();
-      this.popAnims = [];
-      this.pop.hidden = true;
+      this.endPop();
       if (!this.isLive) this.clearFeed();
-      if (flies) this.links.arrive();
     };
   }
 
-  dispose(): void {
+  /** 떠 있는 +총점을 끝낸다(다 날아갔거나, 그사이 새 체인이 시작됐다). 날아가던 것이면 게이지에 닿은 것으로 친다. 없으면 아무 일도 없다. */
+  private endPop(): void {
+    if (this.popAnims.length === 0) return;
+    this.cancelPop();
+    this.pop.hidden = true;
+    if (this.popFlies) this.links.arrive();
+  }
+
+  private cancelPop(): void {
     for (const a of this.popAnims) {
       a.onfinish = null;
       a.cancel();
     }
     this.popAnims = [];
+  }
+
+  dispose(): void {
+    this.cancelPop();
   }
 }

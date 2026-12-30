@@ -1,5 +1,7 @@
 import { MeshPhysicalMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
+import { resolveConditions, TIMES_OF_DAY, WEATHERS } from '../../data/conditions';
+import { TRACKS } from '../../data/tracks';
 import { classifyMaterial, createLampUniforms, glassColor, isCarGlass, isInvisible, isRubber, lampLevels, lensKindAt, lensSide, tuneMaterial, type MaterialInfo } from './carMaterials';
 
 const fit = { paint: /paint_material/i, brake: /red_glass|light.*red|tail/i, head: /^$/i };
@@ -114,6 +116,19 @@ describe('lampLevels(램프 밝기)', () => {
     expect(night.head).toBeGreaterThan(day.head * 5);
     expect(night.tail).toBeGreaterThan(day.tail);
     expect(day.head).toBeLessThan(1);
+  });
+  it('전조등을 켠 미등은 어느 서킷의 어느 때에나 화면에서 비슷한 밝기다: 노출이 높은 산골의 밤에도 빨강이 바래지 않는다. 브레이크등은 늘 훨씬 밝다', () => {
+    for (const { id, look } of TRACKS) for (const t of TIMES_OF_DAY) for (const w of WEATHERS) {
+      const c = resolveConditions(t, w, look);
+      if (!c.headlights) continue;
+      const on = (brake: number): number => lampLevels({ headlights: 1, brake, drl: 1 }, c.tailLight).tail;
+      // 0.6을 넘으면 톤 매핑이 빨강을 살구색으로 바래게 하고, 0.3이 안 되면 꺼진 것처럼 보인다.
+      expect(on(0) * c.seenExposure, `${id} ${t} ${w} 달릴 때`).toBeGreaterThan(0.3);
+      expect(on(0) * c.seenExposure, `${id} ${t} ${w} 달릴 때`).toBeLessThanOrEqual(0.6);
+      expect(on(1), `${id} ${t} ${w} 브레이크`).toBeGreaterThan(on(0) * 15);
+      // 둘레가 붉게 번진다: 빨강의 휘도가 번짐의 문턱을 넉넉히 넘는다(pipeline.setBloom).
+      expect(on(1) * c.exposure * 0.2126, `${id} ${t} ${w} 번짐`).toBeGreaterThan(c.bloomThreshold * 1.4);
+    }
   });
 });
 

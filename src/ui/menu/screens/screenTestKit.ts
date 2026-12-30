@@ -11,6 +11,8 @@ import { RaceStore } from '../../../save/raceStore';
 import { MemStorage } from '../../../save/storageTestKit';
 import { SaveStore, type StorageLike } from '../../../save/store';
 import '../../hud/hud.css';
+import type { FocusMark } from '../../kit/focus';
+import type { Prompt } from '../../kit/promptBar';
 import { Menu, type MenuHandlers, type MenuOnline, type MenuScreen } from '../Menu';
 import type { QualityAdvice, RaceInfo, RaceKind, RecordsLoad, RivalChoice, RivalView } from '../types';
 
@@ -33,6 +35,8 @@ export interface Calls {
   fullscreen: number;
   /** 페이지를 다시 열어 달라고 한 횟수. */
   reload: number;
+  /** 설정에서 메인으로 나왔다고 알린 차례와 그때 메인의 포커스 자리. */
+  leftSettings: (FocusMark | null)[];
   /** 타이틀에서 시작했다고 알린 횟수. */
   titleStart: number;
   /** 게임에서 나가 달라고 한 횟수. */
@@ -59,6 +63,8 @@ export interface Mounted {
   isFullscreen: boolean;
   /** 전체 화면을 켜거나 끄고 메뉴에 알린다(App: FullscreenControl의 change). */
   setFullscreen(on: boolean): void;
+  /** 결과 화면이 결과 판에 놓아 달라고 한 단추들(resultActions — 마지막 것). */
+  resultActions: readonly Prompt[];
   /** 게임이 알려 주는 지금 판의 종류(결과 화면의 키). 기본 레이스. */
   kind: RaceKind;
   /** 지금 계정의 기록 도전 사본(메모리 저장소 — 저장할 수 있는 상태로 시작한다). 화면을 띄우기 전에 채우거나 갈아 끼운다. */
@@ -114,7 +120,7 @@ export function mount(): Mounted {
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;inset:0';
   document.body.append(host);
-  const calls: Calls = { stage: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, applyQuality: [], applyKind: [], fullscreen: 0, reload: 0, titleStart: 0, leave: 0, conditions: [], tracks: [], cars: [] };
+  const calls: Calls = { stage: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, applyQuality: [], applyKind: [], fullscreen: 0, reload: 0, leftSettings: [], titleStart: 0, leave: 0, conditions: [], tracks: [], cars: [] };
   const loadListeners = new Set<() => void>();
   let fullscreenChanged = (): void => {};
   const handlers: MenuHandlers = {
@@ -131,6 +137,7 @@ export function mount(): Mounted {
     previewTrack: (id) => calls.tracks.push(id),
     raceInfo: () => mounted.raceInfo,
     raceKind: () => mounted.kind,
+    resultActions: (actions) => void (mounted.resultActions = actions),
     records: () => (mounted.guest ? undefined : { ghosts: mounted.ghosts, race: mounted.race }),
     recordsLoad: () => mounted.load,
     onRecordsLoad: (fn) => {
@@ -147,6 +154,7 @@ export function mount(): Mounted {
     isFullscreen: () => mounted.isFullscreen,
     onFullscreen: (fn) => void (fullscreenChanged = fn),
     reload: () => calls.reload++,
+    leftSettings: (mark) => void calls.leftSettings.push(mark),
     titleStart: () => calls.titleStart++,
     leave: () => calls.leave++,
     get online() {
@@ -172,6 +180,7 @@ export function mount(): Mounted {
       mounted.isFullscreen = on;
       fullscreenChanged();
     },
+    resultActions: [],
     kind: 'race',
     ghosts: testGhosts(new MemStorage()),
     race: testRace(new MemStorage()),

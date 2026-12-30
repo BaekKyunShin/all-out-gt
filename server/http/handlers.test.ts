@@ -269,6 +269,7 @@ describe('가입 · 로그인 · 로그아웃', () => {
   it('가입 실패: 닉네임 규칙 400 · 비밀번호 길이 400 · 중복 409 · 한도 429(+ Retry-After)', async () => {
     expect(await read(await post('signup', { nickname: 'a', password: PW }))).toEqual({ status: 400, body: { error: 'nick', detail: 'short' } });
     expect(await read(await post('signup', { nickname: 'kim', password: 'short' }))).toEqual({ status: 400, body: { error: 'password', detail: 'short' } });
+    expect(await read(await post('signup', { nickname: 'kim', password: '12345678' }))).toEqual({ status: 409, body: { error: 'version', detail: 'common' } });
     await join('kim');
     expect(await read(await post('signup', { nickname: 'KIM', password: PW }))).toEqual({ status: 409, body: { error: 'taken' } });
     await fill('signupIp', myIp(), LIMITS.signupIp.max);
@@ -499,9 +500,9 @@ describe('기록 올리기(POST /api/records)', () => {
   it('결승 뒤로 이어지는 기록 → 422 rejected(detail overrun) — 저장하지 않는다', async () => {
     const cookie = await join();
     const log = decodeInputs(fromBase64(fixture.inputs));
-    const finish = log.ticks;
+    const finish = log.ticks, last = log.changes.at(-1)!, other = last.steer === 1 ? 0 : 1;
     log.ticks = MAX_RECORD_TICKS;
-    for (let k = 0; k < 100; k++) log.changes.push({ ...log.changes[0]!, tick: finish + 2 * k, steer: k % 2 });
+    for (let k = 0; k < 100; k++) log.changes.push({ ...last, tick: finish + 2 * k, steer: k % 2 ? last.steer : other });
     expect(await read(await post('records', fixtureSubmission({ inputs: toBase64(encodeInputs(log)) }), { cookie }))).toEqual({
       status: 422,
       body: { error: 'rejected', detail: 'overrun' },

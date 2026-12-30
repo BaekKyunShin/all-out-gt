@@ -1,3 +1,4 @@
+import { assetUrl } from '../core/assetUrl';
 import meta from './carThumbsMeta.json';
 
 /**
@@ -25,7 +26,12 @@ export interface CarThumbBox {
 const BOXES: Partial<Record<string, CarThumbBox>> = meta.cars;
 
 export function carThumbUrl(id: string): string {
-  return `${import.meta.env.BASE_URL}assets/cars/thumbs/${id}.webp`;
+  return assetUrl(`assets/cars/thumbs/${id}.webp`);
+}
+
+/** 차체에 색을 입히는 두 빛의 층(carTint.ts). 같은 스크립트가 그림과 함께 굽는다. */
+export function carTintUrl(id: string): string {
+  return assetUrl(`assets/cars/thumbs/${id}.tint.z`);
 }
 
 /** 차체 경계(차체에 딱 맞춰 자르거나 가운데를 잡을 때). 썸네일이 없는 차는 undefined. */

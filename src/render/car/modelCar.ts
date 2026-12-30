@@ -24,7 +24,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Breather } from '../../core/breather';
 import { stockPaint } from '../../data/stockPaints';
 import type { CarSpec } from '../../sim/vehicle/types';
-import { fetchPacked } from '../core/packed';
+import { fetchPacked, isPacked } from '../core/packed';
 import { averageColor, type Pixels } from './averageColor';
 import type { BodyLights } from './bodyMaterial';
 import { bodyFrame, type WheelPlacement } from './bodyGeometry';
@@ -45,6 +45,7 @@ import {
   type LampUniforms,
   type MaterialKind,
 } from './carMaterials';
+import { exhaustsOf } from './exhausts';
 import { createLampSide, type RearLenses } from './lampSide';
 import { createPartsMaterial, PATTERN } from './partsMaterial';
 import { drawnTwice, facesOf, splitMesh, type Faces } from './twoFaces';
@@ -66,6 +67,18 @@ export interface ModelFit {
   head?: string;
   /** 빨간 렌즈 중 반사판(스스로 빛나지 않는다)인 메시 이름(정규식). 반사판이 미등과 같은 재질을 쓰는 모델만(RX-7 범퍼). */
   reflector?: string;
+  /** 미등이 빨간 렌즈가 아니라 램프 속의 그림에만 있는 모델(720S·812·AMG·타이칸). 없으면 뒤 램프 속은 밝은 곳이 다 미등이다. */
+  tail?: TailLamp;
+}
+
+/** 램프 속 그림에서 미등을 찾는 법. */
+export interface TailLamp {
+  /** 미등이 있는 높이(m, 아래~위). 그 밖의 뒤 램프는 반사판·번호판등·후진등·보조 제동등이라 켜지 않는다. */
+  height: readonly [number, number];
+  /** 그림에서 빛나기 시작하는 밝기와 다 빛나는 밝기(LAMP_LIT 대신): 등을 어두운 회색으로 그려 둔 모델이 있다. */
+  lit: readonly [number, number];
+  /** 짙은 덮개 유리에 가리는 만큼 더 켜는 배수. */
+  gain: number;
 }
 
 /** 차 한 대를 손보는 일은 0.1초가 넘는다: 이만큼(ms) 일할 때마다 화면에 차례를 넘긴다(대기실에 친구가 들어오거나 차고에서 차를 넘길 때 멈칫하지 않게). */
@@ -416,7 +429,7 @@ interface Rig {
 
 /** 모델 파일을 받아 푼다. 담아 둔 것(.z)은 three의 로더를 거치지 않으므로, 다 풀 때까지 받는 중이라고 로더 관리자에 알린다(pendingLoads.ts). */
 async function loadGltf(url: string, onProgress?: (done: number) => void): Promise<GLTF> {
-  if (!url.endsWith('.z')) return loader.loadAsync(url);
+  if (!isPacked(url)) return loader.loadAsync(url);
   const { manager } = loader;
   manager.itemStart(url);
   try {
@@ -553,8 +566,8 @@ function placeLenses(root: Object3D, rules: KindRules, zCenter: number): Map<Mat
 }
 
 /** 모든 재질을 종류별로 손본다(도장은 새 재질로 바꿔 끼운다). paint: 도장색(없으면 모델 색). */
-function tuneModel(root: Object3D, fit: ModelFit, rig: Rig, paint: Color | undefined, lamp = createLampUniforms()): Tuned {
-  const rules = kindRules(fit);
+function tuneModel(root: Object3D, fit: ModelFit, rig: Rig, paint: Color | undefined): Tuned {
+  const rules = kindRules(fit), lamp = createLampUniforms(fit.tail?.lit);
   const placed = placeLenses(root, rules, (rig.zFront + rig.zRear) / 2);
   const kinds = new Map<Material, MaterialKind>();
   const replaced = new Map<Material, Material>();
@@ -606,8 +619,8 @@ function rearLenses(root: Object3D, kinds: Map<Material, MaterialKind>): RearLen
 }
 
 /** 램프 속 정점의 빛 표시(차 루트 좌표 → 앞 +1 · 뒤 −1 · 뒤인데 미등이 아닌 곳 LAMP_OFF). */
-function lampSideOf(root: Object3D, kinds: Map<Material, MaterialKind>, rig: Pick<Rig, 'zFront' | 'zRear'>): LampSide {
-  return createLampSide((rig.zFront + rig.zRear) / 2, rearLenses(root, kinds));
+function lampSideOf(root: Object3D, kinds: Map<Material, MaterialKind>, rig: Pick<Rig, 'zFront' | 'zRear'>, fit: ModelFit): LampSide {
+  return createLampSide((rig.zFront + rig.zRear) / 2, rearLenses(root, kinds), fit.tail?.height);
 }
 
 type LampSide = (x: number, y: number, z: number) => number;
@@ -663,7 +676,21 @@ function contactShadow(root: Group, car: CarSpec, zFront: number, zRear: number)
   return { geo, mat };
 }
 
-function lensLists(kinds: Map<Material, MaterialKind>, materials: Iterable<Material>): { tail: MeshStandardMaterial[]; head: MeshStandardMaterial[] } {
+interface Lenses {
+  tail: MeshStandardMaterial[];
+  head: MeshStandardMaterial[];
+}
+
+/** 차 한 대의 램프 속과 렌즈를 켠다. */
+function lightUp(lamp: LampUniforms, { tail, head }: Lenses, l: BodyLights, tailGain = 1): void {
+  const lv = lampLevels(l);
+  lamp.uLampHead.value = lv.head;
+  lamp.uLampTail.value = lv.tail * tailGain;
+  for (const m of tail) m.emissiveIntensity = lv.tail;
+  for (const m of head) m.emissiveIntensity = lv.head;
+}
+
+function lensLists(kinds: Map<Material, MaterialKind>, materials: Iterable<Material>): Lenses {
   const tail: MeshStandardMaterial[] = [];
   const head: MeshStandardMaterial[] = [];
   for (const m of materials) {
@@ -702,7 +729,7 @@ export async function loadModelCar(car: CarSpec, fit: ModelFit, paint?: number, 
   // 차체(바퀴 뺀 나머지)와 바퀴마다(구르는 묶음·캘리퍼 묶음 따로) 같은 재질끼리 합쳐 그리기 횟수를 줄인다.
   mergeByMaterial(holder);
   for (const p of [...spinners, ...rig.stills]) mergeByMaterial(p);
-  bakeLamps(root, kinds, lampSideOf(root, kinds, rig));
+  bakeLamps(root, kinds, lampSideOf(root, kinds, rig, fit));
   bakeWheels(spinners, placements, kinds);
   const materials = new Set<Material>();
   forEachMaterial(root, (m) => materials.add(m));
@@ -712,13 +739,12 @@ export async function loadModelCar(car: CarSpec, fit: ModelFit, paint?: number, 
     materials.add(back).add(front);
   }
   const shadow = contactShadow(root, car, rig.zFront, rig.zRear);
-  const exhausts = [new Vector3(0.22, 0.32, rig.zRear + 0.05), new Vector3(-0.22, 0.32, rig.zRear + 0.05)];
   return {
     root,
     body,
     spec: bodySpecFor(car),
     wheels: placements,
-    exhausts,
+    exhausts: exhaustsOf(car),
     // 실사 바퀴는 스포크 모양을 몰라 흐린 원판을 쓰지 않는다(spinRate 무시, 인터페이스만 맞춤).
     updateWheels(spin, steer, drop) {
       for (let i = 0; i < 4; i++) {
@@ -729,11 +755,7 @@ export async function loadModelCar(car: CarSpec, fit: ModelFit, paint?: number, 
       }
     },
     setLights(l: BodyLights) {
-      const lv = lampLevels(l);
-      lamp.uLampHead.value = lv.head;
-      lamp.uLampTail.value = lv.tail;
-      for (const m of tail) m.emissiveIntensity = lv.tail;
-      for (const m of head) m.emissiveIntensity = lv.head;
+      lightUp(lamp, { tail, head }, l, fit.tail?.gain);
     },
     setEnvironment(map, intensity) {
       applyEnvironment(materials, map, intensity);
@@ -778,6 +800,7 @@ export interface CarTemplate {
   readonly placements: readonly WheelPlacement[];
   readonly zFront: number;
   readonly zRear: number;
+  readonly tail: TailLamp | undefined;
 }
 
 /** 가까운 버전에서 진짜 텍스처로 그릴 재질: 큰 텍스처(256px 이상)를 가진 로고·램프·휠 등(색 팔레트·실내·카본은 정점 굽기로 충분). */
@@ -992,7 +1015,7 @@ async function buildTemplate(car: CarSpec, fit: ModelFit): Promise<CarTemplate> 
   const { kinds } = tuneModel(root, fit, rig, new Color(1, 1, 1));
   await breather.rest();
   root.updateMatrixWorld(true);
-  const lampSide = lampSideOf(root, kinds, rig);
+  const lampSide = lampSideOf(root, kinds, rig, fit);
   const toRoot = (g: Object3D) => new Matrix4().copy(root.matrixWorld).invert().multiply(g.matrixWorld);
   const bodySet = await buildPartSet(body, { kinds, toRoot: toRoot(body), lampSide }, pivots, 1, breather);
   const wheels: CarTemplate['wheels'][number][] = [];
@@ -1005,7 +1028,7 @@ async function buildTemplate(car: CarSpec, fit: ModelFit): Promise<CarTemplate> 
   }
   // 원본 노드의 지오메트리는 다 구웠으니 버린다(재질·텍스처는 가까운 버전이 쓴다).
   root.traverse((o) => (o as Mesh).geometry?.dispose());
-  return { id: car.id, body: bodySet, wheels, placements, zFront: rig.zFront, zRear: rig.zRear };
+  return { id: car.id, body: bodySet, wheels, placements, zFront: rig.zFront, zRear: rig.zRear, tail: fit.tail };
 }
 
 /** 거리 단계(가벼운/가까운)를 바꿀 수 있는 AI 차 모델. */
@@ -1066,10 +1089,10 @@ export function createAiCar(t: CarTemplate, car: CarSpec, paint: number | null =
   root.name = `car:${car.id}:model`;
   const body = new Group();
   root.add(body);
-  const lamp = createLampUniforms();
+  const lamp = createLampUniforms(t.tail?.lit);
   const stock = stockPaint(car.id);
   const color = new Color(paint ?? stock);
-  const parts = createPartsMaterial({ paint: { value: color }, lampHead: lamp.uLampHead, lampTail: lamp.uLampTail });
+  const parts = createPartsMaterial({ paint: { value: color }, lampHead: lamp.uLampHead, lampTail: lamp.uLampTail, tailLit: lamp.uTailLit });
   const own: Material[] = [parts];
   const shared = new Set<Material>();
   const tail: MeshStandardMaterial[] = [];
@@ -1166,7 +1189,7 @@ export function createAiCar(t: CarTemplate, car: CarSpec, paint: number | null =
     body,
     spec: bodySpecFor(car),
     wheels: t.placements,
-    exhausts: [new Vector3(0.22, 0.32, t.zRear + 0.05), new Vector3(-0.22, 0.32, t.zRear + 0.05)],
+    exhausts: exhaustsOf(car),
     get near() {
       return near;
     },
@@ -1204,11 +1227,7 @@ export function createAiCar(t: CarTemplate, car: CarSpec, paint: number | null =
       }
     },
     setLights(l: BodyLights) {
-      const lv = lampLevels(l);
-      lamp.uLampHead.value = lv.head;
-      lamp.uLampTail.value = lv.tail;
-      for (const m of tail) m.emissiveIntensity = lv.tail;
-      for (const m of head) m.emissiveIntensity = lv.head;
+      lightUp(lamp, { tail, head }, l, t.tail?.gain);
     },
     setEnvironment(map, intensity) {
       applyEnvironment(own, map, intensity);

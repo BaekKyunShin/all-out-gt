@@ -16,7 +16,7 @@ test('AI 상대와 1랩 레이스를 끝까지 치르고 결과표가 뜬다(자
     const u = new URL(r.url());
     if (u.pathname.startsWith('/api/')) api.push(`${r.method()} ${u.pathname}`);
   });
-  await page.goto('/play/?laps=1&ai=7&autopilot=1&timescale=8&quality=low&tod=day&weather=clear');
+  await page.goto('/play/?laps=1&ai=7&seed=7&autopilot=1&timescale=8&quality=low&tod=day&weather=clear');
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
   // (출발 신호등은 8배속에서 순식간에 지나가므로 정상 속도인 menu.spec에서 확인한다)
   // 결과표(완주) — 1랩 ≈ 90초 / 8배속
@@ -198,7 +198,7 @@ test('완주한 뒤: 결과표를 띄운 채 탭을 가리면 소리가 끊기�
   expect(await loudest(page)).toBeLessThan(1e-4);
   await see('visible');
   await expect.poll(() => loudest(page)).toBeGreaterThan(0.001);
-  await page.keyboard.press('KeyM');
+  await page.keyboard.press('Escape');
   await expect(page.locator('.mn')).toHaveAttribute('data-screen', 'main');
   await page.waitForTimeout(600);
   expect(await loudest(page)).toBeLessThan(1e-4);

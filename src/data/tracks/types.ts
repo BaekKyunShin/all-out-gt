@@ -37,6 +37,9 @@ export interface CanyonSceneryDef {
   kind: 'canyon';
 }
 
+/** swiss 스위스 곡선 화살표 · us 미국 갈매기표 · panel 방호벽 위 빨강·흰색 철판 · led 방호벽 위 전광판 띠. */
+export type CornerSigns = 'swiss' | 'us' | 'panel' | 'led';
+
 export type SceneryDef = CitySceneryDef | AlpineSceneryDef | CanyonSceneryDef;
 
 /**
@@ -68,6 +71,8 @@ export interface TrackDef {
   scenery?: SceneryDef;
   /** 상대 차가 언덕 꼭대기에서 미리 줄인다: 꼭대기에서 바로 꺾는 자리가 있는 트랙만(켜면 그 트랙 상대 차의 주행이 바뀐다 → ROOM_RULES). */
   crests?: boolean;
+  /** 급한 코너 바깥쪽에 세우는 방향 표지판의 생김새. 그림일 뿐 달리는 데는 닿지 않는다. */
+  cornerSigns?: CornerSigns;
   /** 이 트랙만의 빛(해 방위·공기층). 없으면 시간대·날씨 값 그대로. */
   look?: TrackLook;
   /** 바퀴가 일으키는 흙먼지: 색(선형) · 피어오르는 크기(배) · 길 가장자리에 앉은 모래의 폭(m). 없으면 갈색 흙먼지. 그림일 뿐 달리는 데는 닿지 않는다. */

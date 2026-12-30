@@ -26,7 +26,7 @@ import type { CarSpec } from '../../sim/vehicle/types';
 import { buildCar } from './buildCar';
 import { lampLevels, lensSide } from './carMaterials';
 import { CAR_MODEL_FITS } from './carModels';
-import { GHOST_OPACITY, GhostCar, ghostShaders, type GhostCarOptions, type GhostLook } from './ghostCar';
+import { GHOST_OPACITY, GHOST_TAIL, GhostCar, ghostShaders, type GhostCarOptions, type GhostLook } from './ghostCar';
 import { LAMP_OFF } from './lampSide';
 import { PATTERN } from './partsMaterial';
 import { createAiCar, loadCarTemplate } from './modelCar';
@@ -401,11 +401,11 @@ describe('GhostCar(반투명한 차)', () => {
     const cam = new Vector3(0, 2, -9);
     ghost.update(pose, cam, 1 / 60);
     const day = lampLevels({ headlights: 0, brake: 0, drl: 1 });
-    expect(u['uLampTail']!.value).toBeCloseTo(day.tail, 6);
+    expect(u['uLampTail']!.value).toBeCloseTo(day.tail * GHOST_TAIL, 6);
     expect(u['uLampHead']!.value).toBeCloseTo(day.head, 6);
     pose.brake = true;
     ghost.update(pose, cam, 1 / 60);
-    expect(u['uLampTail']!.value).toBeCloseTo(lampLevels({ headlights: 0, brake: 1, drl: 1 }).tail, 6);
+    expect(u['uLampTail']!.value).toBeCloseTo(lampLevels({ headlights: 0, brake: 1, drl: 1 }).tail * GHOST_TAIL, 6);
     expect(u['uLampTail']!.value).toBeGreaterThan(8);
     ghost.update(pose, cam, 1 / 60, 1, 0);
     expect(u['uLampTail']!.value, '미등을 끄라고 하면 브레이크등까지').toBe(0);
@@ -416,7 +416,7 @@ describe('GhostCar(반투명한 차)', () => {
     const night = lampLevels({ headlights: 1, brake: 0, drl: 1 });
     expect(u['uLampHead']!.value).toBeCloseTo(night.head, 6);
     expect(u['uLampHead']!.value).toBeGreaterThan(day.head * 5);
-    expect(u['uLampTail']!.value).toBeCloseTo(night.tail, 6);
+    expect(u['uLampTail']!.value).toBeCloseTo(night.tail * GHOST_TAIL, 6);
     ghost.dispose();
   }, 60_000);
 
@@ -793,13 +793,13 @@ describe('GhostCar의 모습(look — 친구 방의 차)', () => {
     expect(u['uOpacity']!.value).toBeCloseTo(GHOST_OPACITY * 1.6, 9);
     expect(u['uLight']!.value, '낮에는 바닥이 상관없다').toBe(1);
     expect(u['uTailFloor']!.value).toBe(1);
-    expect(u['uLampTail']!.value).toBeCloseTo(lampLevels({ headlights: 0.35, brake: 0, drl: 1 }).tail, 9);
+    expect(u['uLampTail']!.value).toBeCloseTo(lampLevels({ headlights: 0.35, brake: 0, drl: 1 }).tail * GHOST_TAIL, 9);
     expect(colorMeshes(ghost.root!).every((m) => m.visible), '미등 렌즈').toBe(true);
 
     ghost.apply(RAINY_NIGHT);
     ghost.update(createGhostPose(), far, 1 / 60);
     expect(u['uLight']!.value).toBe(FRIEND.light);
-    expect(u['uLampTail']!.value).toBeCloseTo(lampLevels({ headlights: 1, brake: 0, drl: 1 }).tail, 9);
+    expect(u['uLampTail']!.value).toBeCloseTo(lampLevels({ headlights: 1, brake: 0, drl: 1 }).tail * GHOST_TAIL, 9);
     ghost.dispose();
   }, 60_000);
 

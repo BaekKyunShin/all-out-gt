@@ -178,6 +178,8 @@ export class Vehicle {
   loadFactor = 1;
   /** 레브 리미터가 걸린 순간 true(소리용). */
   limiter = false;
+  /** 벽에 밀린 만큼 아직 더 잃을 속도(m/s). 충돌(resolveWalls)이 쌓고 뺀다. */
+  wallDrag = 0;
 
   private accelX = 0;
   private accelZ = 0;
@@ -282,6 +284,7 @@ export class Vehicle {
     this.tireLateralForce = 0;
     this.loadFactor = 1;
     this.limiter = false;
+    this.wallDrag = 0;
     this.accelX = 0;
     this.accelZ = 0;
     this.pitchVel = 0;

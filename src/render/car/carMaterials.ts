@@ -6,12 +6,13 @@ import {
   MeshPhysicalMaterial,
   OneFactor,
   OneMinusSrcAlphaFactor,
+  Vector2,
   type BufferGeometry,
   type Material,
   type MeshStandardMaterial,
   type Texture,
 } from 'three';
-import { patchMaterial } from '../core/materialPatch';
+import { GLOBAL_UNIFORMS, patchMaterial } from '../core/materialPatch';
 import { softenHeadlight } from '../core/nearLight';
 
 /**
@@ -211,22 +212,39 @@ function premultipliedGlass(m: MeshPhysicalMaterial, key: string): void {
   patchMaterial(m, { key, fragmentAfter: [['#include <opaque_fragment>', GLASS_OUT]] });
 }
 
+/** 램프 속 그림에서 빛나기 시작하는 밝기와 다 빛나는 밝기. 모델이 정하면(ModelFit.tail) 뒤만 그것을 쓴다. */
+export const LAMP_LIT = [0.22, 0.75] as const;
+export const LAMP_LIT_GLSL = `vec2(${LAMP_LIT[0].toFixed(2)}, ${LAMP_LIT[1].toFixed(2)})`;
+
 /** 램프 밝기 유니폼(차 한 대의 램프 재질들이 같이 쓴다). */
 export interface LampUniforms {
   uLampHead: { value: number };
   uLampTail: { value: number };
+  /** 뒤 램프 속 그림에서 빛나기 시작하는 밝기 · 다 빛나는 밝기. */
+  uTailLit: { value: Vector2 };
 }
 
-export function createLampUniforms(): LampUniforms {
-  return { uLampHead: { value: 0 }, uLampTail: { value: 0 } };
+export function createLampUniforms(tailLit: readonly [number, number] = LAMP_LIT): LampUniforms {
+  return { uLampHead: { value: 0 }, uLampTail: { value: 0 }, uTailLit: { value: new Vector2(...tailLit) } };
 }
 
-/** 램프 속(텍스처 아틀라스): 밝은 부분이 앞(aLamp +1)은 흰빛, 뒤(−1)는 붉은빛으로 빛난다. LAMP_OFF(−2, 뒤인데 미등이 아닌 곳)는 빛나지 않는다. */
+/**
+ * 램프 속(텍스처 아틀라스): 밝은 부분이 앞(aLamp +1)은 흰빛, 뒤(−1)는 붉은빛으로 빛난다. LAMP_OFF(−2, 뒤인데 미등이 아닌 곳)는 빛나지 않는다.
+ * 제 빛을 그려 둔 모델(발광 텍스처 — AMG)은 뒤에서 그 그림이 등의 모양이 된다: 그대로 두면 낮에도, 브레이크를 밟지 않아도 늘 하얗게 켜져 있다. 앞은 주간등이라 그대로다.
+ */
 const LAMP_GLOW = /* glsl */ `
 {
+  bool apexRear = vLamp < 0.0;
+  vec2 apexLit = apexRear ? uTailLit : ${LAMP_LIT_GLSL};
   float apexLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-  float apexGlow = smoothstep(0.22, 0.75, apexLum) * (1.0 - step(1.5, abs(vLamp)));
-  totalEmissiveRadiance += apexGlow * (vLamp > 0.0 ? vec3(1.0, 0.95, 0.88) * uLampHead : vec3(1.0, 0.012, 0.008) * uLampTail);
+  float apexGlow = smoothstep(apexLit.x, apexLit.y, apexLum) * (1.0 - step(1.5, abs(vLamp)));
+  #ifdef USE_EMISSIVEMAP
+    if (apexRear) {
+      apexGlow *= dot(emissiveColor.rgb, vec3(0.299, 0.587, 0.114));
+      totalEmissiveRadiance = vec3(0.0);
+    }
+  #endif
+  totalEmissiveRadiance += apexGlow * (apexRear ? vec3(1.0, 0.012, 0.008) * uLampTail : vec3(1.0, 0.95, 0.88) * uLampHead);
 }
 `;
 
@@ -319,7 +337,7 @@ function tuneKind(m: Material, kind: MaterialKind, opts: TuneOptions): Material 
         uniforms: opts.lamp as unknown as Record<string, { value: unknown }>,
         vertexHeader: 'attribute float aLamp;\nvarying float vLamp;',
         vertexAfter: [['#include <begin_vertex>', 'vLamp = aLamp;']],
-        fragmentHeader: 'varying float vLamp;\nuniform float uLampHead;\nuniform float uLampTail;',
+        fragmentHeader: 'varying float vLamp;\nuniform float uLampHead;\nuniform float uLampTail;\nuniform vec2 uTailLit;',
         fragmentAfter: [['#include <emissivemap_fragment>', LAMP_GLOW]],
       });
       return m;
@@ -401,9 +419,12 @@ export function isRubber(radialRatio: number): boolean {
   return radialRatio > RUBBER_START + 0.0175;
 }
 
-/** 램프 밝기: 미등(밤)·브레이크·전조등·주간등. */
-export function lampLevels(l: { headlights: number; brake: number; drl: number }): { head: number; tail: number } {
-  return { head: l.drl * 0.5 + l.headlights * 7, tail: 0.2 + l.headlights * 1.5 + l.brake * 11 };
+/** 전조등을 켜지 않은 낮의 미등: 은은하게 붉다. */
+const DAY_TAIL = 0.2;
+
+/** 램프 밝기: 미등(밤)·브레이크·전조등·주간등. 전조등을 켠 미등과 브레이크등의 빛은 그때의 조건이 정한다(Conditions.tailLight). */
+export function lampLevels(l: { headlights: number; brake: number; drl: number }, [run, stop] = GLOBAL_UNIFORMS.uTailLight.value): { head: number; tail: number } {
+  return { head: l.drl * 0.5 + l.headlights * 7, tail: DAY_TAIL + (run - DAY_TAIL) * l.headlights + stop * l.brake };
 }
 
 export type { MeshStandardMaterial };

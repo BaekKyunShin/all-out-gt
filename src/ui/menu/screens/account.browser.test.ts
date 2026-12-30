@@ -234,7 +234,7 @@ describe('계정 화면 — 닉네임 확인(계정 만들기)', () => {
   it('확인하지 못하면(인터넷·서버·횟수 제한) 규칙 안내를 그대로 두고 보내기를 막지 않는다(가입 때 서버가 다시 본다)', async () => {
     api.autoNick = () => ({ ok: false, error: 'offline' });
     openFromMain();
-    await press('거북이{Enter}turtle2026{Enter}turtle2026');
+    await press('거북이{Enter}turtle2026{Enter}turtle2026{Enter}{Enter}');
     await expect.poll(() => api.nicks.length).toBe(1);
     await settle();
     expect(hint('nick')).toBe(ACCOUNT_TEXT.nickRule);
@@ -313,6 +313,13 @@ describe('계정 화면 — Enter · 보내기', () => {
     expect(active()).toBe(input('again'));
     await press('turtle2026');
     await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
+    // 마지막은 나이 확인: 그 자리로 → 표시 → 보내기
+    expect(m.prompts()).toContain('Enter다음');
+    await press('{Enter}');
+    expect(active()).toBe(m.$('.ol-age__check'));
+    expect([submit().disabled, m.prompts().includes('Enter체크'), m.prompts().includes('←→이동')]).toEqual([true, true, true]);
+    await press('{Enter}');
+    expect(m.$('.ol-age__check')!.getAttribute('aria-checked')).toBe('true');
     expect(m.prompts()).toContain('Enter계정 만들기');
     await press('{Enter}');
     expect(api.signups.map((c) => c.args)).toEqual([['turtle', 'turtle2026']]);
@@ -326,6 +333,39 @@ describe('계정 화면 — Enter · 보내기', () => {
     expect(account.nickname).toBe('turtle');
     expect(account.lastNickname).toBe('turtle');
     expect(loggedIn).toEqual(['turtle']);
+  });
+
+  it('나이 확인은 Space나 마우스로도 켜고 끄고, 그 줄에서 →는 개인정보 처리방침 · ↓는 보내기 단추', async () => {
+    api.autoNick = () => available;
+    openFromMain();
+    await press('turtle{Enter}turtle2026{Enter}turtle2026');
+    await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
+    const age = m.$('.ol-age__check')!;
+    await press('{ArrowDown}');
+    expect(active()).toBe(age);
+    await press(' ');
+    expect([age.getAttribute('aria-checked'), submit().disabled]).toEqual(['true', false]);
+    await press(' ');
+    expect([age.getAttribute('aria-checked'), submit().disabled]).toEqual(['false', true]);
+    age.click();
+    expect(age.getAttribute('aria-checked')).toBe('true');
+    // 링크에 서 있으면 Enter는 그 링크의 것(새 탭)
+    const policy = m.$<HTMLAnchorElement>('.ol-age__policy')!;
+    const opened: string[] = [];
+    policy.addEventListener('click', (e) => {
+      e.preventDefault();
+      opened.push(policy.getAttribute('href')!);
+    });
+    await press('{ArrowRight}');
+    expect(active()).toBe(policy);
+    expect(m.prompts()).toContain('Enter새 탭에서 열기');
+    expect(m.prompts()).toContain('←→이동');
+    await press('{Enter}');
+    expect(opened).toHaveLength(1);
+    expect(api.signups).toHaveLength(0);
+    await press('{ArrowDown}');
+    expect(active()).toBe(submit());
+    expect(m.screen()).toBe('account');
   });
 
   it('로그인 성공도 같다(서버가 답한 닉네임으로)', async () => {
@@ -382,7 +422,7 @@ describe('계정 화면 — Enter · 보내기', () => {
   it('가입 때 서버가 중복을 알리면(그사이 남이 가져감) 닉네임 칸에 알린다(단추 위 줄 없음)', async () => {
     api.autoNick = () => available;
     openFromMain();
-    await press('turtle{Enter}turtle2026{Enter}turtle2026');
+    await press('turtle{Enter}turtle2026{Enter}turtle2026{Enter}{Enter}');
     await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
     await press('{Enter}');
     api.signups[0]!.answer({ ok: false, error: 'taken' });
@@ -394,7 +434,7 @@ describe('계정 화면 — Enter · 보내기', () => {
   it('서버 오류는 단추 위 한 줄(비밀번호는 그대로 — 다시 보낼 수 있다)', async () => {
     api.autoNick = () => available;
     openFromMain();
-    await press('turtle{Enter}turtle2026{Enter}turtle2026');
+    await press('turtle{Enter}turtle2026{Enter}turtle2026{Enter}{Enter}');
     await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
     await press('{Enter}');
     api.signups[0]!.answer({ ok: false, error: 'server' });
@@ -455,17 +495,17 @@ describe('계정 화면 — Enter · 보내기', () => {
   it('계정 만들기 잠금도 탭을 오가도 풀리지 않는다(한도는 접속 주소마다 — 시간만)', async () => {
     api.autoNick = () => available;
     openFromMain();
-    await press('turtle{Enter}turtle2026{Enter}turtle2026');
+    await press('turtle{Enter}turtle2026{Enter}turtle2026{Enter}{Enter}');
     await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
     await press('{Enter}');
     api.signups[0]!.answer({ ok: false, error: 'limited', retryAfterSec: 3600 });
-    await expect.poll(() => error()).toBe('계정을 너무 여러 번 만들었습니다. 1시간 뒤에 다시 해 주세요');
-    // 확인 칸 → 비밀번호 → 닉네임 → 세그먼트(꺼진 단추는 건너뛴다)
-    await press('{ArrowUp}{ArrowUp}{ArrowUp}');
+    await expect.poll(() => error()).toBe('지금은 계정을 만들 수 없습니다. 1시간 뒤에 다시 해 주세요');
+    // 나이 확인 → 확인 칸 → 비밀번호 → 닉네임 → 세그먼트(꺼진 단추는 건너뛴다)
+    await press('{ArrowUp}{ArrowUp}{ArrowUp}{ArrowUp}');
     expect(m.prompts()).toContain('←→');
     await press('{ArrowRight}{ArrowLeft}');
     expect(tab()).toBe('계정 만들기');
-    expect(error()).toBe('계정을 너무 여러 번 만들었습니다. 1시간 뒤에 다시 해 주세요');
+    expect(error()).toBe('지금은 계정을 만들 수 없습니다. 1시간 뒤에 다시 해 주세요');
     expect(submit().disabled).toBe(true);
     // 닉네임을 바꿔도 같은 한도
     await press('{ArrowDown}x');
@@ -616,7 +656,7 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
   /** 계정 만들기 탭에서 turtle로 가입하고 서버가 받아 준다. */
   const signUp = async (): Promise<void> => {
     api.autoNick = () => available;
-    await press('turtle{Enter}turtle2026{Enter}turtle2026');
+    await press('turtle{Enter}turtle2026{Enter}turtle2026{Enter}{Enter}');
     await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
     await press('{Enter}');
     api.signups[0]!.answer({ ok: true, value: { id: 1, nickname: 'turtle' } });
@@ -859,7 +899,7 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
     expect(m.screen()).toBe('account');
     m.kind = 'race';
     m.menu.show('results');
-    await press('r');
+    await press('{Backspace}');
     expect(m.calls.restart).toBe(1);
   });
 

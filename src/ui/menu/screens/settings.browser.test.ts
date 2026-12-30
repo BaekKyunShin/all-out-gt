@@ -117,9 +117,9 @@ describe('설정 — 포커스한 값의 설명', () => {
     expect(head()).toEqual(['그래픽 품질', '높음']);
     expect(view().id).toBe('mn-set-quality');
     expect(view().textContent).toContain('가장 선명합니다');
-    // 그래픽 품질은 다음 실행부터 적용된다는 것을 설명 문장 바로 아래 줄에 알린다(값 이름 옆이 아니다).
+    // 언제 적용되는지를 설명 문장 바로 아래 줄에 알린다(값 이름 옆이 아니다).
     const note = view().querySelector('.mn-set__dnote')!;
-    expect(note.textContent).toContain('다시 열면 적용');
+    expect(note.textContent).toBe('설정에서 나가면 게임이 다시 열리면서 적용됩니다.');
     expect(note.previousElementSibling?.classList.contains('mn-set__summary')).toBe(true);
     expect(m.$('.mn-set__dhead .mn-set__dnote')).toBeNull();
     expect(lineNames()).toEqual(['해상도', '계단 제거', '그림자', '장식 밀도']);
@@ -186,8 +186,9 @@ describe('설정 — 포커스한 값의 설명', () => {
     await press('{ArrowLeft}');
     expect(m.save.data.settings.quality).toBe('low');
     expect(head()).toEqual(['그래픽 품질', '낮음']);
-    expect(lineValues()).toEqual(['1×', '끔', '1024', '55%']);
-    expect(view().textContent).not.toContain('60 fps');
+    expect(lineValues()).toEqual(['최대 1×', '끔', '1024', '55%']);
+    // 낮음에서도 버거우면 해상도를 더 낮춘다
+    expect(view().textContent).toContain('조금 흐리게 그려 부드럽게');
   });
 
   it('그래픽 품질을 직접 바꾸면 출발 전 품질 안내는 다시 묻지 않는다', async () => {
@@ -198,13 +199,20 @@ describe('설정 — 포커스한 값의 설명', () => {
     expect(m.save.data.settings.qualityCheck).toBe('answered');
   });
 
-  it('소리 크기: 단계마다 한 줄(크기 막대 + 백분율), 지금 단계만 켜진다', async () => {
+  it('소리 크기: 단계마다 한 줄(실제 크기만큼의 막대 — 숫자는 없다), 지금 단계만 켜진다', async () => {
     m.menu.show('settings');
     await press('{ArrowDown}');
     await press('{ArrowDown}');
     expect(lineNames()).toEqual(['끔', '작게', '보통', '크게']);
-    expect(lineValues()).toEqual(['0%', '40%', '80%', '100%']);
-    expect([...view().querySelectorAll<HTMLElement>('.mn-set__bar')].map((bar) => bar.style.getPropertyValue('--v'))).toEqual(['0', '0.4', '0.8', '1']);
+    expect(lineValues()).toEqual([]);
+    expect(view().textContent).not.toContain('%');
+    // 이름은 위의 단추가 이미 읽어 준다: 표는 읽지 않는다. 막대 밑에 줄을 깔면 줄 사이의 가는 선과 섞인다.
+    expect(view().querySelector('.mn-set__table')!.getAttribute('aria-hidden')).toBe('true');
+    expect(getComputedStyle(view().querySelector('.mn-set__bar')!, '::before').content).toBe('none');
+    const bars = [...view().querySelectorAll<HTMLElement>('.mn-set__bar')];
+    expect(bars.map((bar) => Math.round(Number(bar.style.getPropertyValue('--v')) * 140))).toEqual([0, 30, 90, 140]);
+    // 가장 큰 막대가 표의 오른쪽 끝까지 간다(숫자가 빠진 자리를 남기지 않는다).
+    expect(bars[3]!.getBoundingClientRect().right).toBeCloseTo(view().querySelector('.mn-set__line')!.getBoundingClientRect().right, 0);
     expect(linesOn()).toEqual(['보통']);
     await press('{ArrowLeft}');
     expect(m.save.data.settings.volume).toBe(0.4);
@@ -239,5 +247,23 @@ describe('설정 — 포커스한 값의 설명', () => {
       const id = group.getAttribute('aria-describedby')!;
       expect(m.$(`#${id}`)?.classList.contains('mn-set__view')).toBe(true);
     }
+  });
+});
+
+describe('설정 — 나갈 때', () => {
+  it('메인으로 나오면 게임에 알린다(바꾼 품질을 적용할 때다): 메인에서 포커스가 놓인 자리(「설정」)와 함께', async () => {
+    m.menu.show('main');
+    for (let i = 0; i < 3; i++) await userEvent.keyboard('{ArrowDown}');
+    await userEvent.keyboard('{Enter}');
+    expect([m.screen(), m.calls.leftSettings]).toEqual(['settings', []]);
+    await userEvent.keyboard('{Escape}');
+    expect(m.screen()).toBe('main');
+    expect(m.focused()!.textContent).toContain('설정');
+    const all = m.$$('.k-f');
+    expect(m.calls.leftSettings).toEqual([{ index: all.indexOf(m.focused()!), count: all.length }]);
+    // 그 자리를 주고 메인을 열면 같은 항목이다(다시 열린 페이지)
+    m.menu.show('main', m.calls.leftSettings[0]);
+    expect(m.focused()!.textContent).toContain('설정');
+    expect(m.calls.leftSettings).toHaveLength(1);
   });
 });

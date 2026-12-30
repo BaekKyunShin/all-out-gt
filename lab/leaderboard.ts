@@ -215,11 +215,12 @@ function setPlate(kind: 'menu' | 'result', tod: string): void {
   plate.src = kind === 'menu' ? (tod === 'day' ? plateMenuDay : plateMenuSunset) : tod === 'sunset' ? plateResultSunset : plateResultDay;
 }
 
-/** 결과 화면의 조작 안내 줄(기록 도전): ⌫ 다시 시작 · M 트랙·차 바꾸기 · L 랭킹(그 코스의 랭킹 화면 — 게임은 screens/results.ts). */
+/** 결과 화면의 조작 안내 줄(기록 도전): ⌫ 다시 시작 · M 트랙·차 바꾸기 · Esc 메뉴로 · L 랭킹(그 코스의 랭킹 화면 — 게임은 screens/results.ts). */
 function resultPrompts(): Prompt[] {
   return [
     { keys: [RETRY], label: '다시 시작' },
     { keys: ['M'], label: '트랙·차 바꾸기' },
+    { keys: ['Esc'], label: '메뉴로' },
     { keys: [LOGIN_KEY], label: BOARD_LABEL },
   ];
 }
@@ -278,7 +279,7 @@ function showCard(setup: CardSetup): void {
   const place = h('div', 'ol-card-place', f.view);
 
   const v: AccountCardView = { nick: '', nickCheck: { kind: 'idle' }, password: '', again: '', nickname: MY_NICK, ...setup };
-  const form = (): CardForm => ({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, busy: v.busy, locked: v.locked });
+  const form = (): CardForm => ({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, age: v.age, busy: v.busy, locked: v.locked });
   let typedAt = 0;
   let checkTimer = 0;
   // 조작 안내 줄: ↑↓ 항목 · (세그먼트에 있을 때만) ←→ 계정 만들기·로그인 · Enter 다음/보내기(할 일이 있을 때만) · Esc 닫기.
@@ -338,6 +339,10 @@ function showCard(setup: CardSetup): void {
       if (field === 'again') v.againLeft = true;
       render();
     },
+    onAge(on) {
+      v.age = on;
+      render();
+    },
     onSubmit() {
       if (v.busy || !canSubmit(form())) return;
       v.busy = true;
@@ -358,7 +363,8 @@ function showCard(setup: CardSetup): void {
   const enter = (): void => {
     const to = enterTarget(form(), card.fieldOf(f.focus.current));
     if (to === 'submit') card.submit.click();
-    else if (to) f.focus.focus(card.fields[to]);
+    else if (to === 'check') card.age.click();
+    else if (to) f.focus.focus(card.stops[to]);
   };
   render();
   stagger(f.view);
@@ -548,7 +554,6 @@ function showChallengeSetup(rival: RivalView | undefined, copy: MenuRecords = em
     save,
     car: CARS.find((c) => c.id === 'porsche-911-gt3-rs')!,
     carIndex: 0,
-    paintIndex: 0,
     on: { records: () => copy, previewTrack: () => {}, previewConditions: () => {}, online },
     focus: f.focus,
     back: () => {},
@@ -739,7 +744,7 @@ function showRaceResult(kind: 'guest' | 'member'): void {
   });
   const f = menuFrame('results', 'day');
   const login: Prompt[] = kind === 'guest' ? [{ keys: [LOGIN_KEY], label: '로그인' }] : [];
-  f.bar.set([{ keys: ['R'], label: '다시 시작' }, { keys: ['M'], label: '메뉴로' }, ...login]);
+  f.bar.set([{ keys: [RETRY], label: '다시 시작' }, { keys: ['M'], label: '트랙·차 바꾸기' }, { keys: ['Esc'], label: '메뉴로' }, ...login]);
 }
 
 /** 계정 카드 — 로그인 문(손님이 기록 도전 · 기록 · 랭킹을 골랐다): 메인에서 연 카드(배경은 메뉴판). */

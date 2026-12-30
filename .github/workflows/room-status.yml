@@ -1,7 +1,8 @@
-# 친구 방 서버(worker/)가 답하는지, 하루 무료 한도에 여유가 있는지 30분마다 본다. 깨지면 GitHub이 메일로 알린다.
+# 사이트(첫 화면 · 게임)와 친구 방 서버(worker/)가 답하는지, 방 서버의 하루 무료 한도에 여유가 있는지 30분마다 본다. 깨지면 GitHub이 메일로 알린다.
+# 메일이 왔을 때 볼 것과 배포를 되돌리는 법은 docs/operations.md.
 # stage가 open이 아니면 한도의 70%를 넘어 새 방부터 막기 시작한 것이다(src/online/room/roomHost.ts의 BUDGET). 한국 시각 오전 9시에 풀린다.
 # 저장소에 60일 동안 아무 활동이 없으면 GitHub이 정해진 시각 실행을 끈다 — Actions 화면에서 다시 켠다.
-name: 방 서버 점검
+name: 사이트 · 방 서버 점검
 
 on:
   schedule:
@@ -11,6 +12,21 @@ on:
 permissions: {}
 
 jobs:
+  site:
+    name: 첫 화면과 게임
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # 머리글만 묻는다(-I): 전송량을 쓰지 않는다. /api는 부르지 않는다: 부를 때마다 DB가 깨어 한 달 무료 몫을 쓴다.
+      - run: |
+          down=0
+          for page in / /play/; do
+            code=$(curl -sSI -o /dev/null -w '%{http_code}' --max-time 15 --retry 3 --retry-delay 20 --retry-all-errors "https://alloutgt.com$page" || true)
+            echo "$page $code"
+            [ "$code" = 200 ] || down=1
+          done
+          exit $down
+
   status:
     name: 방 서버 답과 하루 한도
     runs-on: ubuntu-latest

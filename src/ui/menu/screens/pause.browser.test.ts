@@ -1,5 +1,9 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { retryKeyLabel } from '../../kit/platform';
+// 자리를 재는 시험이 있다: 게임과 같은 글꼴과 칸 셈(border-box)으로
+import '../../styles/fonts';
+import '../../styles/global.css';
 import { mount, press, repeatKey, type Mounted } from './screenTestKit';
 
 let m: Mounted;
@@ -15,9 +19,9 @@ const item = (name: string): HTMLElement => m.$$('.k-item').find((b) => b.textCo
 const armed = (): string[] => m.$$('.k-item.is-armed').map((b) => b.firstChild?.textContent ?? '');
 
 describe('일시정지 — 목록', () => {
-  it('계속하기 · 다시 시작 · 소리 크기 · 메뉴로, 첫 포커스는 계속하기', () => {
+  it('계속하기 · 다시 시작 · 트랙·차 바꾸기 · 소리 크기 · 메뉴로, 첫 포커스는 계속하기', () => {
     m.menu.show('pause');
-    expect(m.$$('.k-item').map((b) => b.firstChild?.textContent)).toEqual(['계속하기', '다시 시작', '소리 크기', '메뉴로']);
+    expect(m.$$('.k-item').map((b) => b.firstChild?.textContent)).toEqual(['계속하기', '다시 시작', '트랙·차 바꾸기', '소리 크기', '메뉴로']);
     expect(m.focused()).toBe(item('계속하기'));
     expect(m.$$('.k-plate.is-on')).toHaveLength(1);
   });
@@ -73,6 +77,23 @@ describe('일시정지 — 레이스를 버리는 행동은 한 번 더', () => 
     expect(m.screen()).toBe('main');
   });
 
+  it('트랙·차 바꾸기도 같다: 두 번 누르면 게임을 메뉴 배경으로 돌리고 레이스 설정을 연다(Esc는 메인으로)', async () => {
+    m.menu.show('pause');
+    await press('{ArrowDown}{ArrowDown}');
+    expect(m.focused()).toBe(item('트랙·차 바꾸기'));
+    expect(item('트랙·차 바꾸기').textContent).toContain('레이스 설정으로');
+    await press('{Enter}');
+    expect(armed()).toEqual(['트랙·차 바꾸기']);
+    expect(m.calls.backToMenu).toBe(0);
+    expect(m.$('[role="status"]')!.textContent).toBe('이 레이스 기록은 남지 않습니다.\n한 번 더 누르면 바꾸러 갑니다.');
+    expect(m.prompts()).toBe('Enter그만두고 트랙·차 바꾸기↑↓취소Esc계속하기');
+    await press('{Enter}');
+    expect(m.calls.backToMenu).toBe(1);
+    expect(m.screen()).toBe('setup');
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+  });
+
   it('확인 상태의 빨간 띠는 화면에 그 한 곳뿐이다', async () => {
     m.menu.show('pause');
     const red = (): number => m.$$('.mn-screen *').filter((el) => getComputedStyle(el, '::before').backgroundColor === 'rgb(255, 59, 48)').length;
@@ -90,7 +111,7 @@ describe('일시정지 — 레이스를 버리는 행동은 한 번 더', () => 
     await press('{ArrowDown}');
     expect(armed()).toEqual([]);
     expect(m.$('[role="status"]')!.textContent).toBe('');
-    expect(m.prompts()).toBe('↑↓항목←→값 바꾸기Esc계속하기');
+    expect(m.prompts()).toBe('↑↓항목Enter선택Esc계속하기');
     expect(item('다시 시작').textContent).toContain('같은 조건으로 처음부터');
     await press('{ArrowUp}');
     await press('{Enter}');
@@ -143,7 +164,7 @@ describe('일시정지 — 소리 크기', () => {
     const row = item('소리 크기').querySelector('.k-item__hint')!;
     for (const a of document.getAnimations()) a.finish();
     expect(getComputedStyle(row).opacity).toBe('0');
-    await press('{ArrowDown}{ArrowDown}');
+    await press('{ArrowDown}{ArrowDown}{ArrowDown}');
     expect(m.focused()).toBe(item('소리 크기'));
     await expect.poll(() => getComputedStyle(row).opacity).toBe('1');
   });
@@ -151,7 +172,7 @@ describe('일시정지 — 소리 크기', () => {
   it('←→(와 A·D)로 그 자리에서 바꾸면 바로 저장되고, 양 끝에서 멈춘다. 레이스는 멈춘 그대로', async () => {
     m.save.update((d) => (d.settings.volume = 0.8));
     m.menu.show('pause');
-    await press('{ArrowDown}{ArrowDown}');
+    await press('{ArrowDown}{ArrowDown}{ArrowDown}');
     await press('{ArrowLeft}');
     expect([volume(), on()]).toEqual([0.4, ['작게']]);
     await press('a');
@@ -199,7 +220,7 @@ describe('일시정지 — 소리 크기', () => {
   it('조작 안내 줄은 이 항목에서만 「←→ 값 바꾸기」(Enter 없음)', async () => {
     m.menu.show('pause');
     expect(m.prompts()).toBe('↑↓항목Enter선택Esc계속하기');
-    await press('{ArrowDown}{ArrowDown}');
+    await press('{ArrowDown}{ArrowDown}{ArrowDown}');
     expect(m.prompts()).toBe('↑↓항목←→값 바꾸기Esc계속하기');
     await press('{ArrowDown}');
     expect(m.prompts()).toBe('↑↓항목Enter선택Esc계속하기');
@@ -214,7 +235,7 @@ describe('일시정지 — 소리 크기', () => {
     m.menu.show('pause');
     await document.fonts.ready;
     expect(m.prompts()).toContain('F전체 화면');
-    await press('{ArrowDown}{ArrowDown}');
+    await press('{ArrowDown}{ArrowDown}{ArrowDown}');
     for (const a of document.getAnimations()) a.finish();
     const keys = m.$('.mn-pause__keys')!.getBoundingClientRect();
     expect(m.$('.mn-pause__vol')!.getBoundingClientRect().right).toBeLessThan(keys.left);
@@ -228,7 +249,7 @@ describe('일시정지 — 소리 크기', () => {
     const el = item('소리 크기');
     const read = (): (string | null)[] => ['role', 'aria-label', 'aria-valuenow', 'aria-valuemax', 'aria-valuetext'].map((a) => el.getAttribute(a));
     expect(read()).toEqual(['slider', '소리 크기', '2', '3', '보통']);
-    await press('{ArrowDown}{ArrowDown}{ArrowRight}');
+    await press('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
     expect(read()).toEqual(['slider', '소리 크기', '3', '3', '크게']);
   });
 
@@ -325,15 +346,15 @@ describe('일시정지 — 세로 배치(메인과 같은 기준: 아래에 붙�
     await page.viewport(w, h);
     show('main');
     const main = rect('.mn-main__nav .k-list');
-    const second = m.$$('.k-item')[1]!.getBoundingClientRect().top;
+    const first = m.$$('.k-item')[0]!.getBoundingClientRect().top;
     m.raceInfo = RACE;
     show('pause');
     const list = rect('.mn-pause__nav .k-list');
     const race = rect('.mn-pause__race');
     expect(Math.abs(race.bottom - main.bottom)).toBeLessThan(1.5);
     expect(list.bottom).toBeLessThanOrEqual(race.top);
-    // 목록 넷 + 레이스 한 줄 = 메인 항목 다섯: 여기 메인은 여섯(방 연결이 없어 「친구와 레이스」가 없다)이라 둘째 항목 언저리에서 시작한다.
-    expect(Math.abs(list.top - second)).toBeLessThan(0.03 * h);
+    // 목록 다섯 + 레이스 한 줄 = 메인 항목 여섯(여기 메인은 방 연결이 없어 「친구와 레이스」가 없다): 첫 항목 언저리에서 시작한다.
+    expect(Math.abs(list.top - first)).toBeLessThan(0.03 * h);
     // 조작 안내 줄·제목·오른쪽 패널과 겹치지 않는다.
     expect(race.bottom).toBeLessThan(rect('.mn-bar').top);
     expect(rect('.mn-head').bottom).toBeLessThanOrEqual(list.top);
@@ -342,6 +363,9 @@ describe('일시정지 — 세로 배치(메인과 같은 기준: 아래에 붙�
 
   it.each([
     ['다시 시작', 1280, 720],
+    ['트랙·차 바꾸기', 1280, 720],
+    ['트랙·차 바꾸기', 1024, 768],
+    ['트랙·차 바꾸기', 1920, 1080],
     ['메뉴로', 1280, 720],
     ['메뉴로', 1366, 657],
     ['다시 시작', 1024, 768],
@@ -369,11 +393,11 @@ describe('일시정지 — 조작 안내', () => {
 
   it('주행 키만 기본으로 보여 준다(키캡 + 설명)', () => {
     m.menu.show('pause');
-    expect(m.texts('.mn-pause__what:not(.is-dev)')).toEqual(['가속', '브레이크·후진', '방향 전환', '누르는 동안 드리프트', '부스트', '시점 바꾸기', '트랙으로 복귀', '일시정지', '주행 중 조작 안내']);
+    expect(m.texts('.mn-pause__what:not(.is-dev)')).toEqual(['가속', '브레이크·후진', '방향 전환', '누르는 동안 드리프트', '드리프트로 채우는 부스트', '시점 바꾸기', '트랙으로 복귀', '일시정지', '주행 중 조작 안내']);
     expect(m.$$('.mn-pause__caps:not(.is-dev)')[0]!.querySelectorAll('kbd')).toHaveLength(1);
   });
 
-  it('가장 작은 창(1280×720)에서 가장 긴 설명(「누르는 동안 드리프트」)도 가로줄 밖으로 넘치지 않는다', async () => {
+  it('가장 작은 창(1280×720)에서 가장 긴 설명(「드리프트로 채우는 부스트」)도 가로줄 밖으로 넘치지 않는다', async () => {
     await page.viewport(1280, 720);
     m.menu.show('pause');
     await document.fonts.ready;
@@ -398,7 +422,7 @@ describe('일시정지 — 조작 안내', () => {
     expect(capsOf('가속')).toEqual(['↑']);
     expect(capsOf('브레이크·후진')).toEqual(['↓']);
     expect(capsOf('방향 전환')).toEqual(['←', '→']);
-    expect(capsOf('부스트')).toEqual(['Shift']);
+    expect(capsOf('드리프트로 채우는 부스트')).toEqual(['Shift']);
     const caps = m.texts('.mn-pause__keys kbd');
     for (const k of ['W', 'A', 'S', 'D', 'N', 'P', 'B']) expect(caps).not.toContain(k);
   });
@@ -423,15 +447,15 @@ describe('일시정지 — 조작 안내', () => {
     }
   });
 
-  it('조작 안내 키캡과 레이스 한 줄은 포커스 대상이 아니다(방향키는 목록 넷만 돈다)', async () => {
+  it('조작 안내 키캡과 레이스 한 줄은 포커스 대상이 아니다(방향키는 목록 다섯만 돈다)', async () => {
     m.raceInfo = { position: 3, total: 8, lap: 1, laps: 3 };
     m.menu.show('pause');
     const seen = new Set<string>();
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       await press('{ArrowDown}');
       seen.add(m.focused()?.firstChild?.textContent ?? '');
     }
-    expect([...seen].sort()).toEqual(['계속하기', '다시 시작', '소리 크기', '메뉴로'].sort());
+    expect([...seen].sort()).toEqual(['계속하기', '다시 시작', '트랙·차 바꾸기', '소리 크기', '메뉴로'].sort());
   });
 });
 
@@ -574,7 +598,7 @@ describe('일시정지 — 기록 도전', () => {
     m.menu.show('pause');
     const what = m.texts('.mn-pause__what:not(.is-dev)');
     expect(what[what.indexOf('트랙으로 복귀') + 1]).toBe('다시 시작');
-    const cap = navigator.platform.startsWith('Mac') ? 'delete' : 'Backspace';
+    const cap = retryKeyLabel();
     const retry = m.$$('.mn-pause__what').find((el) => el.textContent === '다시 시작')!;
     expect([...retry.previousElementSibling!.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual([cap]);
     m.menu.hide();
@@ -583,13 +607,21 @@ describe('일시정지 — 기록 도전', () => {
     expect(m.texts('.mn-pause__what')).not.toContain('다시 시작');
   });
 
-  it('레이스 일시정지는 그대로: ⌫는 뒤로(= 계속하기), 다시 시작은 확인 단계', async () => {
+  it('레이스 일시정지에서 ⌫는 아무 일도 하지 않는다(결과 화면의 다시 시작과 같은 키라 계속하기로 듣지 않는다 — 계속하기는 Esc만)', async () => {
     m.raceInfo = { position: 3, total: 8, lap: 1, laps: 3 };
     m.menu.show('pause');
-    expect(names()).toEqual(['계속하기', '다시 시작', '소리 크기', '메뉴로']);
+    expect(names()).toEqual(['계속하기', '다시 시작', '트랙·차 바꾸기', '소리 크기', '메뉴로']);
     expect(m.prompts()).toBe('↑↓항목Enter선택Esc계속하기');
     await press('{Backspace}');
-    expect(m.calls.resume).toBe(1);
-    expect(m.calls.restart).toBe(0);
+    expect(m.menu.visible).toBe(true);
+    expect([m.calls.resume, m.calls.restart]).toEqual([0, 0]);
+    expect(armed()).toEqual([]);
+  });
+
+  it('방향키 위쪽의 Delete(맥의 ⌦)는 아무 일도 하지 않는다', async () => {
+    m.raceInfo = CH;
+    m.menu.show('pause');
+    await press('{Delete}');
+    expect([m.menu.visible, m.calls.restart, m.calls.resume]).toEqual([true, 0, 0]);
   });
 });

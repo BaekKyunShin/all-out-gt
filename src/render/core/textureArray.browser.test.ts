@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadTextureArray } from './textureArray';
 
 /** 위 절반은 a색, 아래 절반은 b색인 PNG data URL. */
@@ -30,5 +30,22 @@ describe('loadTextureArray', () => {
     // 데이터 첫 행(v=0) = 이미지 아래(검정), 마지막 행(v=1) = 이미지 위(흰색)
     expect(d[0]).toBe(0);
     expect(d[(3 * 4) * 4]).toBe(255);
+  });
+
+  it('한 장이 끊기거나 오류 답이면 그 장만 한 번 더 받는다', async () => {
+    const real = globalThis.fetch;
+    const asked: string[] = [];
+    const [red, green, blue] = [twoTone('#ff0000', '#ff0000'), twoTone('#00ff00', '#00ff00'), twoTone('#0000ff', '#0000ff')];
+    vi.stubGlobal('fetch', (url: string) => {
+      asked.push(url);
+      const first = asked.filter((u) => u === url).length === 1;
+      if (first && url === green) return Promise.reject(new TypeError('Failed to fetch'));
+      if (first && url === blue) return Promise.resolve(new Response(null, { status: 503 }));
+      return real(url);
+    });
+    const tex = await loadTextureArray([red, green, blue], 4, false).finally(() => vi.unstubAllGlobals());
+    const d = tex.image.data as Uint8Array;
+    expect([0, 1, 2].map((l) => [...d.subarray(l * 64, l * 64 + 3)])).toEqual([[255, 0, 0], [0, 255, 0], [0, 0, 255]]);
+    expect(asked).toHaveLength(5);
   });
 });

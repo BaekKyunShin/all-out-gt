@@ -4,7 +4,7 @@ import type { AudioEngine } from './AudioEngine';
 const baseGain = new WeakMap<AudioEngine, number>();
 
 /** GO 순간 엔진 굉음 강조의 세기(배수)와 길이(초). */
-export const LAUNCH_CUE = { swell: 1.55, attack: 0.06, hold: 0.4, release: 0.45 } as const;
+export const LAUNCH_CUE = { swell: 1.35, attack: 0.06, hold: 0.4, release: 0.45 } as const;
 
 /**
  * 출발 신호가 꺼지는 순간 소리 접점: 엔진 버스를 잠깐 키웠다 되돌리고, 니트로의 낮은 쿵·휙을 겹친다.

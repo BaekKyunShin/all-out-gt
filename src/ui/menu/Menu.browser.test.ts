@@ -6,6 +6,7 @@ import { AccountState } from '../../online/account';
 import type { BoardCourse } from '../../online/api';
 import { testGhosts } from '../../save/ghostTestKit';
 import type { RaceStore } from '../../save/raceStore';
+import { retryKeyLabel } from '../kit/platform';
 import { SaveStore } from '../../save/store';
 import { MemStorage } from '../../save/storageTestKit';
 import '../hud/hud.css';
@@ -443,7 +444,7 @@ describe('뒤로 가기 — 온 화면으로 돌아간다(화면 이력)', () =>
     await press('{Enter}');
     expect(calls.start).toBe(1);
     menu.show('results');
-    await press('m');
+    await userEvent.click(button('메뉴로'));
     expect(screen()).toBe('main');
     await press('{Enter}');
     expect(screen()).toBe('setup');
@@ -851,7 +852,7 @@ describe('차 고르기', () => {
     expect(focused()?.getAttribute('aria-label')).toBe('기본 색');
     await press('{ArrowRight}');
     expect(focused()?.getAttribute('aria-label')).toBe('레드');
-    expect(save.data.last.paint).toBe(0xb5121b);
+    expect(save.data.paints).toEqual({ 'porsche-911-gt3-rs': 0xb5121b });
     expect(menu.paint).toBe(0xb5121b);
     expect(calls.preview.at(-1)).toEqual(['porsche-911-gt3-rs', 0xb5121b]);
   });
@@ -954,41 +955,15 @@ describe('레이스 중(메뉴 숨김) · 일시정지 · 결과', () => {
     expect(screen()).toBe('main');
   });
 
-  it('결과: R 다시 시작 · M 메뉴로(버튼으로도), Enter는 쓰지 않는다', async () => {
-    const { menu, calls } = make();
+  it.each([
+    ['race', 'setup'],
+    ['challenge', 'challenge'],
+  ] as const)('결과(%s): ⌫ 다시 시작 · M 트랙·차 바꾸기 · Esc 메뉴로(버튼으로도). Enter·R·Space는 아무 일도 하지 않는다', async (kind, setup) => {
+    const { menu, calls } = make({ kind: () => kind });
     menu.show('results');
-    const again = [...root().querySelectorAll('button')].filter((b) => /다시 시작/.test(b.textContent ?? ''));
-    expect(again).toHaveLength(1);
-    await press('{Enter}');
-    expect(calls.restart).toBe(0);
-    expect(menu.visible).toBe(true);
-    await press('r');
-    expect(calls.restart).toBe(1);
-    expect(menu.visible).toBe(false);
-    menu.show('results');
-    await press('m');
-    expect(calls.backToMenu).toBe(1);
-    expect(screen()).toBe('main');
-    menu.show('results');
-    await userEvent.click(again[0] && button('다시 시작'));
-    expect(calls.restart).toBe(2);
-  });
-
-  it('결과(레이스)에서 ⌫는 아무 일도 하지 않는다', async () => {
-    const { menu, calls } = make({ kind: () => 'race' });
-    menu.show('results');
-    expect(root().querySelector('.mn-bar')?.textContent).toBe('R다시 시작M메뉴로');
-    await press('{Backspace}');
-    expect(calls.restart).toBe(0);
-    expect(screen()).toBe('results');
-  });
-
-  it('기록 도전 결과: ⌫ 다시 시작 · M 트랙·차 바꾸기(버튼으로도). Enter·Esc·R·Space는 아무 일도 하지 않는다', async () => {
-    const { menu, calls } = make({ kind: () => 'challenge' });
-    menu.show('results');
-    const cap = navigator.platform.startsWith('Mac') ? 'delete' : 'Backspace';
-    expect(root().querySelector('.mn-bar')?.textContent).toBe(`${cap}다시 시작M트랙·차 바꾸기`);
-    for (const key of ['{Enter}', '{Escape}', 'r', ' ']) await press(key);
+    const cap = retryKeyLabel();
+    expect(root().querySelector('.mn-bar')?.textContent).toBe(`${cap}다시 시작M트랙·차 바꾸기Esc메뉴로`);
+    for (const key of ['{Enter}', 'r', ' ']) await press(key);
     expect(calls.restart).toBe(0);
     expect(calls.backToMenu).toBe(0);
     expect(menu.visible).toBe(true);
@@ -999,16 +974,20 @@ describe('레이스 중(메뉴 숨김) · 일시정지 · 결과', () => {
     await press('{Backspace}');
     expect(calls.restart).toBe(1);
     expect(menu.visible).toBe(false);
-    // M: 게임을 메뉴 배경으로 돌리고 기록 도전 설정으로(Esc는 메인).
+    // M: 게임을 메뉴 배경으로 돌리고 그 종류의 설정으로(Esc는 메인).
     menu.show('results');
     await press('m');
     expect(calls.backToMenu).toBe(1);
-    expect(screen()).toBe('challenge');
+    expect(screen()).toBe(setup);
     await press('{Escape}');
     expect(screen()).toBe('main');
     menu.show('results');
     await userEvent.click(button('트랙·차 바꾸기'));
-    expect(screen()).toBe('challenge');
+    expect(screen()).toBe(setup);
+    menu.show('results');
+    await userEvent.click(button('메뉴로'));
+    expect(calls.backToMenu).toBe(3);
+    expect(screen()).toBe('main');
     menu.show('results');
     await userEvent.click(button('다시 시작'));
     expect(calls.restart).toBe(2);

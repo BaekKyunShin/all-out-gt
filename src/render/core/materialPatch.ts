@@ -16,6 +16,8 @@ export const GLOBAL_UNIFORMS = {
   uWindowLights: { value: 0 },
   /** 0~1: 가로등 세기(밤 1). */
   uStreetLights: { value: 0 },
+  /** 뒤 램프의 빛: 전조등을 켠 미등 · 브레이크등(Conditions.tailLight). 차마다 불을 켤 때 읽는다(lampLevels). */
+  uTailLight: { value: [0.42, 11] as readonly [number, number] },
 };
 
 const FOG_FRAGMENT = /* glsl */ `

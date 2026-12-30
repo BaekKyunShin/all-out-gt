@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { NEWS, NEWS_MAX } from '../site/news';
 import { ACCOUNT_KEY } from '../src/online/account';
 import type { MyRecordsAnswer, RaceResult } from '../src/online/types';
 import { SIM_VERSION } from '../src/sim/version';
 import { dropAccount, dropAfterEach, freshNickname, ORIGIN, PASSWORD, rememberAccount, SIGNUP_LIMITED, signUp } from './account';
 import { apiPost, watchErrors } from './fixture';
+import { test } from './graphics';
 
 // 랜딩(배포 `/`, site/ — 포털형). 검색으로 들어온 사람이 버튼 한 번으로 게임에 들어가는지 본다.
 
@@ -52,6 +53,7 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   // 처음 온 사람: 시작 버튼은 「게임 시작」 하나(기록 도전은 게임 안에서 고른다), 내 기록은 로그인 전 꼴.
   await expect(cta).toHaveText('게임 시작');
   await expect(page.locator('.hero__note')).toBeHidden();
+  await expect(page.locator('[data-hero-copy]')).toBeHidden();
   // 본문에서 게임을 시작하는 버튼은 첫 화면과 맨 아래 둘이다(머리띠 버튼은 본문 밖).
   await expect(page.locator('main a.cta[data-play]')).toHaveCount(2);
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
@@ -124,8 +126,73 @@ test('페이지 어디의 「게임 시작」이든(머리띠 · 맨 아래) 같
   }
 });
 
-test('게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는다 — /play/를 바로 연 것과 문서·리스너가 같고, 저절로 도는 것이 없다', async ({ page }) => {
-  await emptyGame(page);
+/**
+ * 공개 주소에서만 도는 것(방문 수 세기 — site/visits.ts)을 본다: 그 주소의 요청을 모두 가로채 미리보기 서버의 답으로 채운다(바깥으로 나가지 않는다).
+ * 방문 수 스크립트는 공식 것처럼 군다 — 스스로 세게 두면 이력 함수를 바꾸고 리스너를 거는 것까지. 돌려주는 것은 세어 보낸 주소들.
+ */
+async function publicSite(page: Page): Promise<string[]> {
+  const counted: string[] = [];
+  await page.route(`${PUBLIC}/**`, async (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    if (pathname === '/_vercel/insights/view') {
+      counted.push((route.request().postDataJSON() as { o: string }).o);
+      return route.fulfill({ body: 'OK' });
+    }
+    if (pathname !== '/_vercel/insights/script.js') return route.fulfill({ response: await route.fetch({ url: ORIGIN + pathname + search }) });
+    await route.fulfill({
+      contentType: 'text/javascript',
+      body: `(() => {
+        const auto = !document.currentScript.dataset.disableAutoTrack;
+        let edit = (e) => e, at = null;
+        const view = () => {
+          const u = new URL(location.href);
+          if (at && u.pathname !== at) { u.pathname = at; u.search = ''; }
+          fetch('/_vercel/insights/view', { method: 'POST', keepalive: true, body: JSON.stringify({ o: edit({ type: 'pageview', url: u.href }).url }) });
+        };
+        window.vai = true;
+        window.va = (what, how) => { if (what === 'beforeSend') edit = how; else if (what === 'pageview') { at = how.path; view(); } };
+        for (const [what, how] of window.vaq ?? []) window.va(what, how);
+        if (!auto) return;
+        view();
+        const push = history.pushState.bind(history);
+        history.pushState = (...a) => { push(...a); view(); };
+        addEventListener('popstate', view);
+      })();`,
+    });
+  });
+  return counted;
+}
+const PUBLIC = 'https://alloutgt.com';
+
+test('방문 수: 공개 주소에서 첫 화면과 「게임 시작」을 한 번씩 세고(주소의 ? 뒤는 빼고), 다른 주소에서는 세지 않는다. 받지 못해도 그대로 시작된다', async ({ page }) => {
+  const errors = watchErrors(page);
+  const counted = await publicSite(page);
+  await emptyGame(page); // 나중에 건 것이 먼저 답한다
+  await page.goto(`${PUBLIC}/?utm_source=x`);
+  await expect.poll(() => counted).toEqual([`${PUBLIC}/`]);
+  await page.locator('[data-hero-cta]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  await expect.poll(() => counted).toEqual([`${PUBLIC}/`, `${PUBLIC}/play/`]);
+  expect(errors).toEqual([]);
+  // 광고 차단: 스크립트가 막혀도 시작은 그대로다
+  counted.length = 0;
+  await page.route(`${PUBLIC}/_vercel/**`, (route) => route.abort());
+  await page.goto(`${PUBLIC}/`);
+  await page.locator('[data-hero-cta]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  expect(counted).toEqual([]);
+  // 미리보기 주소에서는 받지도 않는다
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(r.url()));
+  await page.goto('/');
+  await expect(page.locator('.gallery[data-ready="1"]')).toBeAttached();
+  expect(asked.filter((u) => u.includes('/_vercel/'))).toEqual([]);
+});
+
+for (const site of ['', PUBLIC]) {
+test(`게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는다 — /play/를 바로 연 것과 문서·리스너가 같고, 저절로 도는 것이 없다${site && '(방문 수를 세는 공개 주소)'}`, async ({ page }) => {
+  if (site) await publicSite(page);
+  await emptyGame(page); // 나중에 건 것이 먼저 답한다
   await page.addInitScript(() => {
     const seen = { frames: 0, timers: new Set<number>() };
     Object.assign(window, { seen });
@@ -145,7 +212,7 @@ test('게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는�
     };
   });
   const cdp = await page.context().newCDPSession(page);
-  const look = async (): Promise<Record<'listeners' | 'head' | 'body' | 'loops', unknown>> => {
+  const look = async (): Promise<Record<'listeners' | 'head' | 'body' | 'loops' | 'names', unknown>> => {
     await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
     await page.waitForTimeout(700);
     const listeners: string[] = [];
@@ -169,14 +236,17 @@ test('게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는�
           }
           return copy.matches('script[data-direct], link[imagesrcset]') ? '' : copy.outerHTML;
         });
-      return { listeners: listeners.sort(), head: outer(document.head.children).filter(Boolean).sort(), body: outer(document.body.children).filter(Boolean), loops: { perHalfSecond: seen.frames - before, intervals: seen.timers.size } };
+      // 바꿔 끼운 이력 함수는 history 자신의 이름으로 남는다
+      const names = [...Object.getOwnPropertyNames(history), ...Object.getOwnPropertyNames(window).filter((k) => /^va(q|i)?$/.test(k))];
+      return { listeners: listeners.sort(), head: outer(document.head.children).filter(Boolean).sort(), body: outer(document.body.children).filter(Boolean), loops: { perHalfSecond: seen.frames - before, intervals: seen.timers.size }, names };
     }, listeners);
   };
 
-  await page.goto('/play/?fullscreen=1');
+  await page.goto(`${site}/play/?fullscreen=1`);
   const direct = await look();
-  await page.goto('/');
+  await page.goto(`${site}/`);
   await expect(page.locator('.gallery[data-ready="1"]')).toBeAttached(); // 랜딩의 움직임이 다 걸렸다
+  if (site) await expect.poll(() => page.evaluate(() => (window as unknown as { vai?: boolean }).vai)).toBe(true);
   await page.mouse.wheel(0, 900);
   await page.waitForTimeout(400);
   await page.mouse.wheel(0, -2000);
@@ -188,10 +258,12 @@ test('게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는�
   expect(await page.locator('#boot-art').getAttribute('class')).toBeNull();
   expect(await page.locator('#boot-art img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
   expect(handed.loops).toEqual({ perHalfSecond: 0, intervals: 0 });
+  expect(handed.names).toEqual([]);
   expect(handed.head).toEqual(direct.head);
   expect(handed.body).toEqual(direct.body);
   expect(handed.listeners).toEqual(direct.listeners);
 });
+}
 
 test('「게임 시작」 뒤의 뒤로 · 앞으로 가기는 주소와 화면이 함께 바뀐다 — 게임을 새로 고친 뒤에도(한 문서의 두 주소라 브라우저는 주소만 바꾼다) @smoke', async ({ page }) => {
   await emptyGame(page);
@@ -224,6 +296,27 @@ test('「게임 시작」 뒤의 뒤로 · 앞으로 가기는 주소와 화면�
   await go(-1);
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true);
+});
+
+test('뒤로 온 랜딩의 스크립트가 돌기 전에 앞으로 가도 게임이 열린다(그 사이의 누름은 아무도 듣지 못한다)', async ({ page }) => {
+  await emptyGame(page);
+  await page.goto('/');
+  await page.locator('[data-hero-cta]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  let release = (): void => {};
+  const held = new Promise<void>((go) => (release = go));
+  await page.route('**/assets/site-*.js', async (route) => {
+    await held;
+    await route.continue();
+  });
+  // 스크립트를 붙잡아 둔 동안에는 load가 오지 않는다 → 보이는 것으로 기다린다.
+  await page.evaluate(() => history.go(-1));
+  await expect(page.locator('[data-hero-cta]')).toBeVisible();
+  await page.evaluate(() => history.go(1));
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/play/');
+  release();
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  await expect(page.locator('[data-hero-cta]')).toHaveCount(0);
 });
 
 test('게임 HTML을 받지 못하면 예전처럼 페이지를 옮긴다(전체 화면은 타이틀에서 시작할 때 켠다)', async ({ page }) => {
@@ -302,7 +395,7 @@ test('「게임 시작」: 떠 있던 사진이 그대로 펼쳐져 게임 로�
   ] as const) {
     await page.goto('/');
     await page.locator(`#slide-tab-${slide}`).click();
-    const name = new RegExp(`/site/${photo}-\\d+\\.webp$`);
+    const name = new RegExp(`/site/${photo}-\\d+\\.webp\\?v=[\\w-]+$`);
     // 넘어가는 움직임이 끝나고, 덮개도 같은 사진을 받아 두었다.
     await expect(page.locator('.slide.is-leaving')).toHaveCount(0);
     await expect.poll(() => page.locator('.launch__art img').evaluate((i: HTMLImageElement) => (i.complete && i.naturalWidth ? i.currentSrc : ''))).toMatch(name);
@@ -525,7 +618,7 @@ test('안내 창을 열어도 뒤 페이지는 움직이지 않는다', async ({
   await page.goto('/');
   // 부드러운 스크롤이 켜진 뒤에(이것이 창을 여는 링크까지 「페이지 안 이동」으로 받으면 창 쪽으로 페이지를 옮긴다)
   await expect(page.locator('html.lenis')).toHaveCount(1);
-  for (const name of ['지난 소식 모두 보기', '버그 제보', '에셋 출처·라이선스']) {
+  for (const name of ['지난 소식 모두 보기', '버그 제보', '에셋 출처·라이선스', '개인정보 처리방침']) {
     // 「버그 제보」는 머리띠에도 있다 — 페이지 아래쪽에서 여는 바닥 링크로 본다
     const link = page.getByRole('link', { name }).last();
     await link.scrollIntoViewIfNeeded();
@@ -666,34 +759,74 @@ test('버그 제보는 머리띠 메뉴의 끝에도 있다: 어디까지 내려
   await expect(page.getByRole('dialog', { name: '버그 제보' })).toBeVisible();
 });
 
-test('바닥글의 만든 사람 한 줄: PC에서는 라이선스 문구와 같은 줄의 오른쪽 끝, 좁은 창과 휴대폰 폭에서는 그 아래 줄에 있다', async ({ page }) => {
+test('바닥글: 위에 선, 로고 옆에 로고와 같은 폭의 이름, 링크는 이름과 같은 줄의 오른쪽 끝 — 휴대폰 폭에서는 그 아래 줄', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.foot__by')).toHaveText('A game by Baek Kyun Shin');
   await page.evaluate(() => document.fonts.ready);
-  for (const [width, beside] of [[1920, true], [1440, true], [1100, true], [1024, false], [390, false]] as const) {
+  for (const [width, beside] of [[1920, true], [1440, true], [1024, true], [768, true], [390, false], [320, false]] as const) {
     await page.setViewportSize({ width, height: 900 });
     const at = await page.locator('.foot__in').evaluate((foot) => {
-      // 줄 상자가 아니라 글자의 자리로 잰다.
-      const text = (s: string): DOMRect => {
-        const r = document.createRange();
-        r.selectNodeContents(foot.querySelector(s)!);
-        return r.getBoundingClientRect();
-      };
+      const box = (s: string): DOMRect => foot.querySelector(s)!.getBoundingClientRect();
+      // 링크 글자가 서는 밑줄: 글자와 높이 없는 칸을 한 줄에 잠깐 같이 놓고 잰다(링크는 세로 가운데 맞춤이라 따로 놓으면 가운데로 간다).
+      const link = foot.querySelector('.foot__links a')!;
+      const says = link.textContent!;
+      const line = document.createElement('span');
+      const mark = document.createElement('span');
+      mark.style.display = 'inline-block';
+      line.append(says, mark);
+      link.replaceChildren(line);
+      const baseline = mark.getBoundingClientRect().bottom;
+      link.replaceChildren(says);
       const style = getComputedStyle(foot);
-      const box = foot.getBoundingClientRect();
-      return { legal: text('.foot__legal'), by: text('.foot__by'), left: box.left + parseFloat(style.paddingLeft), right: box.right - parseFloat(style.paddingRight), over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+      const own = foot.getBoundingClientRect();
+      const links = foot.querySelectorAll('.foot__links a');
+      return {
+        line: getComputedStyle(foot.parentElement!).borderTop,
+        logo: box('.foot__logo'),
+        name: box('.foot__by svg'),
+        first: links[0]!.getBoundingClientRect(),
+        last: links[links.length - 1]!.getBoundingClientRect(),
+        baseline,
+        left: own.left + parseFloat(style.paddingLeft),
+        right: own.right - parseFloat(style.paddingRight),
+        over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
     });
-    // 스크롤 막대 자리를 비워 두므로(scrollbar-gutter) 막대가 자리를 차지하는 리눅스 · 윈도우에서는 본문이 그만큼 좁다.
-    expect(at.over, String(width)).toBeLessThanOrEqual(0);
+    const says = String(width);
+    expect(at.line, says).toBe('1px solid rgb(38, 43, 51)');
+    expect(at.over, says).toBeLessThanOrEqual(0);
+    expect(at.name.width, says).toBeCloseTo(at.logo.width, 0);
+    expect(at.name.left - at.logo.right, says).toBeGreaterThan(16);
+    // 그림의 위 끝 = 로고의 위 끝: 그림 안에서 두 줄이 로고의 두 줄(ALL · OUT) 밑줄에 선다.
+    expect(at.name.top, says).toBeCloseTo(at.logo.top, 0);
+    expect(at.name.right, says).toBeLessThanOrEqual(at.right + 0.5);
     if (beside) {
-      expect(at.by.bottom, String(width)).toBeCloseTo(at.legal.bottom, 0);
-      expect(at.by.right, String(width)).toBeCloseTo(at.right, 0);
-      expect(at.by.left - at.legal.right, String(width)).toBeGreaterThan(24);
+      expect(at.name.width, says).toBeCloseTo(140, 0);
+      expect(at.last.right, says).toBeCloseTo(at.right, 0);
+      expect(at.first.left - at.name.right, says).toBeGreaterThan(24);
+      // 그림의 아래 끝이 이름의 밑줄이다. 한글은 밑줄보다 조금 아래까지 내려와 그만큼 올려 맞췄다.
+      expect(Math.abs(at.baseline - at.name.bottom), says).toBeLessThan(2.5);
     } else {
-      expect(at.by.top, String(width)).toBeGreaterThan(at.legal.bottom);
-      expect(at.by.left, String(width)).toBeCloseTo(at.left, 0);
+      expect(at.first.top, says).toBeGreaterThan(at.name.bottom);
+      expect(at.first.left, says).toBeCloseTo(at.left, 0);
     }
   }
+});
+
+test('바닥글의 이름은 그림이지만 밝은 고대비 화면에서도 보이고, 글자를 키워도 링크와 붙지 않는다', async ({ browser }) => {
+  const page = await browser.newPage({ forcedColors: 'active', colorScheme: 'light', viewport: { width: 768, height: 900 } });
+  await page.goto('/');
+  const [paper, small, name] = await page.evaluate(() => {
+    const paths = document.querySelectorAll('.foot__by path');
+    return [getComputedStyle(document.body).backgroundColor, ...[...paths].map((p) => getComputedStyle(p).fill)];
+  });
+  expect(paper).toBe('rgb(255, 255, 255)');
+  expect([small, name]).toEqual(['rgb(0, 0, 0)', 'rgb(0, 0, 0)']);
+  // 브라우저에서 글자만 두 배로 키운 사람
+  await page.addStyleTag({ content: '.foot__links { font-size: 28px !important; }' });
+  const gap = await page.locator('.foot__in').evaluate((foot) => foot.querySelector('.foot__links a')!.getBoundingClientRect().left - foot.querySelector('.foot__by svg')!.getBoundingClientRect().right);
+  expect(gap).toBeGreaterThanOrEqual(24);
+  await page.close();
 });
 
 test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘다), 기록 띠 두 칸 — 로그인 전에는 최고 랩 칸을 감춘다', async ({ page }) => {
@@ -709,7 +842,7 @@ test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘�
   const picked = page.locator(`#${await last.getAttribute('aria-controls')}`);
   await expect(picked).toHaveClass(/is-on/);
   await expect(page.locator('[data-slide].is-on')).toHaveCount(1);
-  await expect(picked.locator('img')).toHaveAttribute('src', /\.webp$/);
+  await expect(picked.locator('img')).toHaveAttribute('src', /\.webp\?v=[\w-]+$/);
   const pause = page.locator('[data-slide-pause]');
   await pause.click();
   await expect(pause).toHaveAttribute('aria-label', '자동 넘김 다시 시작');
@@ -914,7 +1047,7 @@ test('느린 회선의 초대 안내: 문서를 다 받기 전에는 랜딩이 �
   await ctx.close();
 });
 
-test('게임 주소의 초대(PC 주소창의 /play/?room=)도 휴대폰에서는 게임을 그리지 않고 같은 안내로 간다. 초대가 아니면 그대로 게임이다 @smoke', async ({ browser }) => {
+test('게임 주소(PC 주소창의 /play/…)를 휴대폰에서 열면 게임을 그리지 않고 랜딩으로 간다: 초대면 초대 안내, 아니면 PC에서 열 주소. 두 장이 서로 넘기지 않는다 @smoke', async ({ browser }) => {
   const ctx = await browser.newContext(IPHONE);
   const page = await ctx.newPage();
   const errors = watchErrors(page);
@@ -935,10 +1068,26 @@ test('게임 주소의 초대(PC 주소창의 /play/?room=)도 휴대폰에서�
   expect(await page.evaluate(() => sessionStorage.getItem('boot'))).toBeNull();
   expect(api).toEqual(['/api/room?code=482913']);
   expect(errors).toEqual([]);
-  await page.goto('/play/?quality=low&perfcheck=0', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#boot')).toBeAttached();
-  await expect(page.locator('#game-canvas')).toBeVisible();
-  expect(page.url()).toBe(`${ORIGIN}/play/?quality=low&perfcheck=0`);
+  // 달릴 수 없는 기기라 게임이 아니라 첫 화면이다. 예전 꼴(/?track=…)로 와도 게임으로 넘기지 않는다
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  for (const [from, to] of [
+    ['/play/?fullscreen=1', '/?fullscreen=1'],
+    ['/play/', '/'],
+    ['/play/?track=canyon', '/?track=canyon'],
+    ['/?track=canyon', '/?track=canyon'],
+  ] as const) {
+    asked.length = 0;
+    await page.goto(from);
+    await expect(page.locator('.hero__note'), from).toBeVisible();
+    await page.waitForLoadState('load');
+    expect(page.url(), from).toBe(`${ORIGIN}${to}`);
+    // 게임 HTML은 많아야 한 번(넘기는 그 문서). 거기 걸린 스크립트는 읽다가 끊기고, 27MB인 차·서킷 자료는 받지 않는다(게임이 돌지 않는다)
+    expect(asked.filter((p) => p === '/play/').length, from).toBe(from.startsWith('/play/') ? 1 : 0);
+    expect(asked.filter((p) => p.startsWith('/assets/') && !/^\/assets\/([^/]+\.(js|css|woff2?)|brand\/.+)$/.test(p)), from).toEqual([]);
+  }
+  expect(await page.evaluate(() => sessionStorage.getItem('boot'))).toBeNull();
+  expect(errors).toEqual([]);
   await ctx.close();
 });
 
@@ -966,9 +1115,14 @@ test('초대 링크의 미리보기는 랜딩과 같다(메신저는 스크립�
   expect(invite).toContain('<meta property="og:title"');
 });
 
-test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 「PC에서 \'ALL OUT GT\'를 검색해 보세요」 한 줄', async ({ browser }) => {
+test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 PC에서 열 주소 한 줄과 「링크 복사」', async ({ browser }) => {
   const ctx = await browser.newContext(IPHONE);
   const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    const w = window as unknown as { copied: string[] };
+    w.copied = [];
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => void w.copied.push(t) } });
+  });
   // 게임을 할 수 없는 기기는 로그인 기억이 있어도 「내 기록」을 묻지 않는다(내 기록·로그인을 보이지 않는다).
   await rememberAccount(page, { nickname: '폰', id: 1 });
   const api = apiCalls(page);
@@ -977,8 +1131,16 @@ test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 「PC에�
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
   await expect(page.locator('[data-hero-cta]')).toBeHidden();
   await expect(page.locator('.hero__note')).toBeVisible();
-  await expect(page.locator('.hero__note')).toContainText('PC');
-  // 내 기록·머리띠 시작 버튼은 PC에서만. 링크 복사·공유는 없다(주소창에 다 나온다).
+  await expect(page.locator('.hero__note')).toHaveText('PC 전용이에요. PC에서 alloutgt.com을 열어 보세요.');
+  // 휴대폰에서 받은 링크를 PC로 옮기는 길(검색에는 아직 나오지 않아 검색하라던 안내가 막다른 길이었다 — 2026-12-29). 눌러도 아래가 밀리지 않는다.
+  const top = async (): Promise<number> => (await page.locator('.strip').boundingBox())!.y;
+  const before = await top();
+  await page.getByRole('button', { name: '링크 복사' }).tap();
+  await expect(page.getByRole('button', { name: '복사했습니다' })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { copied: string[] }).copied)).toEqual([ORIGIN]);
+  expect(await top()).toBe(before);
+  await expect(page.getByRole('button', { name: '링크 복사' })).toBeVisible();
+  // 내 기록·머리띠 시작 버튼은 PC에서만.
   await expect(page.locator('#records')).toBeHidden();
   await expect(page.locator('.gnb__start')).toBeHidden();
   await expect(page.locator('a[data-play]:visible')).toHaveCount(0);
@@ -1005,7 +1167,7 @@ test('브라우저 저장의 옛 기록은 읽지 않는다(기록은 계정에)
   await expect(cta).toHaveAttribute('href', '/play/?fullscreen=1');
   // 시작 버튼에 손이 머물면(200ms) 첫 화면에 설 지난번 차 모델을 미리 받는다.
   await cta.hover();
-  await expect(page.locator('link[rel="prefetch"][href="/assets/cars/mclaren-720s.glb.z"]')).toHaveCount(1);
+  await expect(page.locator('link[rel="prefetch"][href^="/assets/cars/mclaren-720s.glb.z?v="]')).toHaveCount(1);
   expect(api).toEqual([]);
 });
 
@@ -1112,13 +1274,22 @@ test('로그인 창: 계정 만들기 → 머리띠에 닉네임 → 로그아�
   const nick = dialog.getByLabel('닉네임');
   const pw = dialog.getByLabel('비밀번호', { exact: true });
 
-  await test.step('계정 만들기: 닉네임 확인 → 비밀번호 두 번 → Enter', async () => {
+  await test.step('계정 만들기: 닉네임 확인 → 비밀번호 두 번 → 나이 확인 → Enter', async () => {
     await page.locator('.gnb__login').click();
     await dialog.getByRole('tab', { name: '계정 만들기' }).click();
     await nick.fill(nickname);
     await expect(dialog.locator('[data-login-hint="nick"]')).toHaveText('사용할 수 있는 닉네임입니다');
     await pw.fill(PASSWORD);
     await dialog.getByLabel('비밀번호 확인').fill(PASSWORD);
+    // 처리방침은 이 창 위에 열리고, 닫으면 적던 것이 그대로다
+    await dialog.getByRole('link', { name: '개인정보 처리방침' }).click();
+    const policy = page.getByRole('dialog', { name: '개인정보 처리방침' });
+    await expect(policy).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(policy).toBeHidden();
+    await expect(dialog.getByLabel('비밀번호 확인')).toHaveValue(PASSWORD);
+    await expect(dialog.locator('[data-login-submit]')).toBeDisabled();
+    await dialog.getByLabel('만 14세 이상입니다').check();
     const signup = apiPost(page, 'signup', 15_000);
     await page.keyboard.press('Enter');
     expect((await signup).status(), SIGNUP_LIMITED).toBe(200);

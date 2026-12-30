@@ -1,13 +1,14 @@
-import { CAR_THUMB, carThumbUrl } from '../../../data/carThumbs';
+import { CAR_THUMB } from '../../../data/carThumbs';
 import type { CarClass, CarSpec } from '../../../sim/vehicle/types';
 import { h } from '../../kit/dom';
 import { focusable } from '../../kit/parts';
+import { carPicture, type CarPicture } from '../carPicture';
 import { carGroups } from '../model';
 import { isLowest, isOverCap } from '../../online/classLimit';
 import { type StripView, OFF_LIMITS, carLabel, clampStripOffset, stripEdges, stripOffset } from './garageModel';
 
 /**
- * 차 고르기 아래의 썸네일 띠: 차 옆모습이 등급(B → A → S) 순서로 한 줄에 선다.
+ * 차 고르기 아래의 썸네일 띠: 차 옆모습이 등급(B → A → S) 순서로 한 줄에 선다. 그림은 저마다 고른 색이다(carPicture).
  * 모든 썸네일이 같은 크기·같은 접지선이라 차 크기 차이가 그대로 보인다. 띠가 화면보다 길면 보고 있는 차가 보이게 민다.
  *
  * 포커스 대상(`.k-f`)은 차 이름표다. 그림은 이름표 위로 솟아 있어(이름표의 자식) 그림에 올려도 포커스가 가고,
@@ -36,6 +37,8 @@ export interface CarStrip {
   buttons: readonly HTMLButtonElement[];
   /** 보고 있는 차·타는 차 표시와 고를 수 없는 등급(cap = 방의 등급 상한, null = 제한 없음)을 고치고, 보고 있는 차가 보이게 띠를 민다. */
   mark(viewing: number, owned: number, cap: CarClass | null): void;
+  /** 그림을 차마다 고른 색으로(바뀐 것만 다시 그린다). */
+  paint(paintOf: (index: number) => number | undefined): void;
   dispose(): void;
 }
 
@@ -56,6 +59,7 @@ export function carStrip(parent: Element, opts: CarStripOptions): CarStrip {
   track.dataset.navAuto = '';
 
   const buttons: HTMLButtonElement[] = [];
+  const pictures: CarPicture[] = [];
   const groups = new Map<CarClass, HTMLElement>();
   /** 등급 이름표의 아랫줄(「등급」, 고를 수 없으면 「고를 수 없음」). */
   const subs = new Map<CarClass, { el: HTMLElement; text: string }>();
@@ -79,13 +83,9 @@ export function carStrip(parent: Element, opts: CarStripOptions): CarStrip {
       const b = focusable(row, 'mn-strip__car', '', () => opts.onPick(index));
       b.setAttribute('role', 'radio');
       b.dataset.car = car.id;
-      const img = h('img', 'mn-strip__img', b);
-      img.alt = '';
-      img.draggable = false;
-      img.decoding = 'async';
-      // 썸네일이 없으면 글자만 남긴다.
-      img.addEventListener('error', () => (img.hidden = true), { once: true });
-      img.src = carThumbUrl(car.id);
+      // 장식이다(이름은 버튼이 읽어 준다). 그림이 없는 차면 글자만 남는다.
+      pictures[index] = carPicture(b, 'mn-strip__img');
+      pictures[index].el.setAttribute('aria-hidden', 'true');
       h('span', 'mn-strip__name', b, car.model);
       buttons[index] = b;
     }
@@ -160,6 +160,9 @@ export function carStrip(parent: Element, opts: CarStripOptions): CarStrip {
         sub.el.textContent = off ? OFF_LIMITS : sub.text;
       }
       reveal(first);
+    },
+    paint(paintOf) {
+      pictures.forEach((p, i) => p.set(opts.cars[i]!.id, paintOf(i)));
     },
     dispose() {
       watch?.disconnect();

@@ -1,8 +1,8 @@
 /**
- * 사이트 안 안내 창: 소식(지난 소식 모두 보기) · 에셋 출처·라이선스 · 버그 제보.
+ * 사이트 안 안내 창: 소식(지난 소식 모두 보기) · 에셋 출처·라이선스 · 개인정보 처리방침 · 버그 제보.
  * 저장소로 내보내지 않고 같은 페이지의 <dialog>로 연다.
  * - 여는 링크는 `#info-…` 주소라 스크립트가 없어도 그 자리로 가서 펼쳐진다(site.css :target).
- * - showModal()이 뒤쪽을 막고 Esc로 닫힌다. 닫히면 연 버튼으로 초점을 돌려준다.
+ * - showModal()이 뒤쪽을 막고 Esc로 닫힌다. 닫히면 연 버튼으로 초점을 돌려준다(창 위에 창을 열 수 있어 — 제보 · 로그인 창에서 처리방침 — 창마다 따로 기억한다).
  *
  * 버그 제보 보내는 곳은 빌드 설정 VITE_BUG_FORM_ENDPOINT(폼 데이터를 POST로 받는 https 주소 — 지금은 Formspree 폼, 값은 .env.production).
  * 비어 있으면 보내기 버튼이 꺼진 채로 접수를 준비한다는 말만 보이고, 아무 데도 보내지 않는다.
@@ -72,14 +72,14 @@ export function browserLabel(ua: string): string {
 export function mountInfo(toast: (text: string) => void = () => {}): void {
   const dialogs = [...document.querySelectorAll<HTMLDialogElement>('dialog[data-info]')];
   if (dialogs.length === 0) return;
-  let opener: HTMLElement | null = null;
+  const openers = new Map<HTMLDialogElement, HTMLElement | null>();
   const sheet = dialogs.find((d) => d.dataset.info === 'bug');
   const bug = sheet && mountBugForm(sheet, bugEndpoint(import.meta.env.VITE_BUG_FORM_ENDPOINT as string | undefined), undefined, { toast });
 
   const open = (key: string, from: HTMLElement | null): void => {
     const d = dialogs.find((x) => x.dataset.info === key);
     if (!d || d.open) return;
-    opener = from;
+    openers.set(d, from);
     d.showModal();
     d.scrollTop = 0;
     if (d === sheet) bug?.focusFirst();
@@ -107,8 +107,8 @@ export function mountInfo(toast: (text: string) => void = () => {}): void {
     for (const b of d.querySelectorAll('[data-info-close]')) b.addEventListener('click', () => d.close());
     d.addEventListener('close', () => {
       if (location.hash === `#${d.id}`) history.replaceState(null, '', location.pathname + location.search);
-      opener?.focus({ preventScroll: true });
-      opener = null;
+      openers.get(d)?.focus({ preventScroll: true });
+      openers.delete(d);
     });
   }
 

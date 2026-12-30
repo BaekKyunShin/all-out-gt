@@ -1,6 +1,8 @@
 import './challenge.css';
+import type { Prompt } from '../kit/promptBar';
 import { RANK_LATE_ROLL_MS, RankLine } from '../online/rankLine';
 import { HiddenSlot, h } from './dom';
+import { drawResultActions } from './resultActions';
 import type { ChallengeOutcomeKind, ChallengeResultView, RankState } from './types';
 
 /** 라틴 글자만으로 된 제목(NEW BEST 같은 순간 알림 낱말)은 넓은 글꼴, 한글 제목은 본문 글꼴. */
@@ -12,7 +14,7 @@ const LATIN = /^[\x20-\x7e]+$/;
  * 차이가 1.5초 크게 떴다가 제자리로 돌아온다. 상대를 이긴 판(rivalWin — 1-c)도 차이가 같이 크게 뜬다(제목은 판 없이 — 보라 판은 내 신기록만).
  * 상대에게 졌지만 내 신기록인 판(rivalLose + mine best — 제목 「내 최고 기록 경신」)도 제목이 같은 보라 판이다(노란 차이라 크게 뜨지는 않는다). 루트 data-mine에 mine을 단다.
  * 상대와 견준 판의 닉네임 줄은 이름 꼴(is-name — 흰 글자 600, 넘치면 말줄임).
- * 아래 키 안내(⌫ 다시 시작 · M 트랙·차 바꾸기 · L 랭킹)는 메뉴 결과 화면의 조작 안내 줄이 그린다(여기 없음).
+ * 맨 아래에는 메뉴의 결과 화면이 정한 단추(resultActions.ts — 다시 시작 · 트랙·차 바꾸기 · 메뉴로). 「L 랭킹」은 메뉴의 조작 안내 줄에만 있다.
  *
  * 온라인 기록판 순위 줄(../online/rankLine — 확정 시안 그대로): 시각 줄들 바로 아래. 첫 상태는 view.online, 늦게 온 순위는 setRank가
  * 줄만 바꾼다(결과 판을 다시 그리지 않고 들어오는 연출도 다시 하지 않는다). 줄을 내는 판은 첫 기록·신기록·첫 기록인지 모르는 판뿐(rankLineModel.showsRankLine
@@ -57,6 +59,7 @@ export class ChallengeResult {
     if (view.mine) this.root.dataset.mine = view.mine;
     else delete this.root.dataset.mine;
     if (view.title) h('div', `hud-cr__title${LATIN.test(view.title) ? ' hud-wide' : ''}`, this.root, view.title);
+    if (view.subtitle) h('div', 'hud-cr__sub', this.root, view.subtitle);
     const rows = h('div', 'hud-cr__rows', this.root);
     view.rows.forEach((r, i) => {
       // 상대 닉네임 줄은 사람 이름 꼴(is-name — 닉네임이 「차이」여도 이름표와 갈린다). 닉네임은 글자(textContent)로만 넣는다.
@@ -89,6 +92,11 @@ export class ChallengeResult {
     if (signedIn === this.signedIn) return;
     this.signedIn = signedIn;
     if (!this.held) this.rank?.set(this.state, this.kind, true, signedIn);
+  }
+
+  /** 떠 있는 결과 판의 맨 아래에 단추를 놓는다(Results.setActions와 같다). */
+  setActions(actions: readonly Prompt[]): void {
+    if (!this.root.hidden) drawResultActions(this.root, actions);
   }
 
   /** 이미 숨어 있으면 DOM을 건드리지 않는다. */

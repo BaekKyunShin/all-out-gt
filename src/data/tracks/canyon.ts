@@ -18,6 +18,7 @@ export const CANYON_CIRCUIT: TrackDef = {
   // 협곡 입구는 언덕 꼭대기에서 바로 꺾는다: 모르고 들어가면 길옆을 17m까지 넓혀도 벽에 닿았다.
   crests: true,
   scenery: { kind: 'canyon' },
+  cornerSigns: 'us',
   // 낮의 해는 남서쪽(출발 직선의 큰 벽과 협곡의 오른쪽 벽이 함께 밝다), 저녁 해는 동남동(서쪽 해는 절벽에 막혀 길에 들지 않는다).
   look: {
     sunAzimuthDeg: { day: 325, sunset: 60, night: 330 },

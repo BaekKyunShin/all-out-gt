@@ -265,6 +265,18 @@
   line-height: 1;
 }
 
+/* 어느 서킷의 기록인가: 레이스 결과의 작은 줄(.hud-results__sub)과 같은 꼴. 제목 바로 아래, 제목이 없는 판은 맨 위 */
+.hud-cr__title:has(+ .hud-cr__sub) {
+  margin-bottom: calc(10 * var(--u));
+}
+
+.hud-cr__sub {
+  margin-bottom: calc(14 * var(--u));
+  font-size: var(--fs-16);
+  font-weight: 500;
+  color: var(--mute);
+}
+
 /*
  * 신기록 제목: 레이스 NEW BEST LAP 알림과 같은 말 — 보라 판 위 먹색 글자(색 판 위 글자는 언제나 --ink).
  * 상대에게 졌지만 내 신기록인 판(제목 「내 최고 기록 경신」)도 같은 판(사용자 결정 2026-12-21 — 거의·이김 + 내 신기록은 상대 제목 그대로 판 없이).

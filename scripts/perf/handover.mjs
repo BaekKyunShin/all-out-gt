@@ -17,7 +17,7 @@ const WARM = Number(arg('warm', '5000'));
 const RECORD = Number(arg('record', '8000'));
 const SERIAL = Number(arg('serial', '4000'));
 const SCENES = { coast: 'track=coast&tod=sunset&weather=clear', alpine: 'track=alpine&tod=day&weather=clear', city: 'track=city&tod=night&weather=rain' };
-const GAME = `/play/?lab=1&${SCENES[arg('scene', 'coast')]}&quality=high&drs=0&autopilot=1&cine=0&ai=7&laps=9&perfcheck=0`;
+const GAME = `/play/?lab=1&${SCENES[arg('scene', 'coast')]}&quality=high&drs=0&autopilot=1&cine=0&ai=7&laps=9&seed=7&perfcheck=0`;
 const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'];
 
 /** 우리 브라우저(pid) 말고 GPU를 쓰는 시험용 브라우저가 떠 있는가. */

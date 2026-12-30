@@ -1,5 +1,5 @@
-/** 받지 못한 것을 다시 묻기까지(ms). */
-const RETRY_MS = 800;
+import { askAgain } from '../../../../core/askAgain';
+
 /** 이만큼(ms) 지나도 안 온 것은 빼고 세운다(그 뒤에 오면 그때 붙인다). 화면을 여는 상한(Game의 SCENE_WAIT_MS 20초)보다 짧아야 온 것이라도 선 채로 열린다. */
 export const PATIENCE_MS = 17_000;
 
@@ -55,18 +55,11 @@ export class LateLoads {
 
   /** 받는다. 끊기면 한 번 더 묻고, 그래도 안 되면 없이 간다(하나를 못 받아도 나머지는 세운다). */
   async grab<T>(what: string, get: () => Promise<T>): Promise<T | undefined> {
-    for (let again = true; ; again = false) {
-      try {
-        return await get();
-      } catch (e) {
-        if (this.dead) return undefined;
-        if (!again) {
-          console.warn(`[${this.label}] ${what}: 받지 못했다`, e);
-          return undefined;
-        }
-        await new Promise((next) => setTimeout(next, RETRY_MS));
-        if (this.dead) return undefined;
-      }
+    try {
+      return await askAgain(get, this.signal);
+    } catch (e) {
+      if (!this.dead) console.warn(`[${this.label}] ${what}: 받지 못했다`, e);
+      return undefined;
     }
   }
 

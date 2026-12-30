@@ -2,22 +2,22 @@ import {
   BufferGeometry,
   DoubleSide,
   Float32BufferAttribute,
-  ImageBitmapLoader,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   MeshDepthMaterial,
   MeshStandardMaterial,
-  NoColorSpace,
   Sphere,
-  SRGBColorSpace,
   Texture,
   Vector2,
   Vector3,
   Vector4,
   type Material,
 } from 'three';
+import { sharedLoad } from '../../../core/askAgain';
+import { assetUrl } from '../../../core/assetUrl';
 import treeMeta from '../../../data/treeMeta.json';
+import { bitmapTexture } from '../../core/bitmapTexture';
 import { GLOBAL_UNIFORMS, patchMaterial } from '../../core/materialPatch';
 import { sceneLoad } from '../../core/pendingLoads';
 import type { TreeSpot } from './cityPlan';
@@ -248,25 +248,7 @@ export interface StreetTrees {
   materials: Material[];
 }
 
-let textures: Promise<[Texture, Texture]> | undefined;
-
-function loadAtlas(): Promise<[Texture, Texture]> {
-  if (!textures) {
-    // 이미지 비트맵(알파 미리곱 없음): 투명한 곳에 번져 둔 색이 지워지지 않아 밉맵 가장자리가 검게 물들지 않는다.
-    const loader = new ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-    const load = (file: string, srgb: boolean) =>
-      loader.loadAsync(`${import.meta.env.BASE_URL}assets/trees/${file}`).then((bitmap) => {
-        const t = new Texture(bitmap as ImageBitmap);
-        t.flipY = false;
-        t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;
-        t.anisotropy = 4;
-        t.needsUpdate = true;
-        return t;
-      });
-    textures = Promise.all([load('trees_color.webp', true), load('trees_normal.jpg', false)]);
-  }
-  return textures;
-}
+const loadAtlas = sharedLoad(() => Promise.all([bitmapTexture(assetUrl('assets/trees/trees_color.webp'), true), bitmapTexture(assetUrl('assets/trees/trees_normal.jpg'), false)]));
 
 /**
  * 가로수: Poly Haven 고해상 나무를 시점별로 구운 사진 판(임포스터) 한 장을 나무마다 세운다.

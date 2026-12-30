@@ -40,6 +40,7 @@ test('첫 판: 타워에 「기록 도전」·「첫 기록」 → 결과 판 �
   const result = page.locator('.hud-cr');
   await expect(result).toBeVisible({ timeout: 200_000 });
   await expect(result.locator('.hud-cr__title')).toHaveText('첫 기록');
+  await expect(result.locator('.hud-cr__sub')).toHaveText('크레센트 베이 서킷 · 낮 · 맑음');
   await expect(result.locator('.hud-cr__note')).toHaveText('다음 판부터는 방금 달린 그대로 함께 달리는 차와 겨룹니다');
   const bar = page.locator('.mn-bar');
   await expect(bar).toBeVisible();
@@ -141,6 +142,10 @@ test('로그인 전 메인 → 「기록 도전」 → 계정 카드(까닭 한 
   await page.keyboard.type(PASSWORD);
   await page.keyboard.press('Enter');
   await page.keyboard.type(PASSWORD);
+  // 나이 확인: 그 자리로 → 표시
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(card.getByRole('checkbox', { name: '만 14세 이상입니다' })).toBeChecked();
   const signup = apiPost(page, 'signup', 10_000);
   await page.keyboard.press('Enter');
   expect((await signup).status(), SIGNUP_LIMITED).toBe(200);

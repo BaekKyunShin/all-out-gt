@@ -1,4 +1,4 @@
-import { createRng } from '../core/rng';
+import { createRng, type Rng } from '../core/rng';
 import { CARS } from '../data/cars';
 import { DRIVERS, liveryColor, type Driver } from '../data/drivers';
 import { TEAMS } from '../data/teams';
@@ -73,6 +73,21 @@ function seatOf(driver: Driver): Seat {
   return { driver, team, color, paint: parseInt(color.slice(1), 16) };
 }
 
+/** 섞은 사본. */
+function mix<T>(items: readonly T[], rng: Rng): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng.next() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
+
+/** 이 판에 설 차례(앞 칸부터). 앞 칸일수록 빠르므로(sim/ai/field.ts) 판마다 섞어야 늘 같은 사람이 이기지 않는다. */
+export function shuffled(lineup: readonly RivalEntry[], seed: number): RivalEntry[] {
+  return mix(lineup, createRng(seed + 211));
+}
+
 /** 상대 그리드: 플레이어 차에 맞춘 차종(rivalSpecs 그대로)에 드라이버를 붙인다. 같은 시드·같은 플레이어 차면 늘 같은 그리드다. */
 export function rivalLineup(player: CarSpec, count: number, seed: number): RivalEntry[] {
   return lineupFrom(rivalPool(player), count, seed);
@@ -85,12 +100,7 @@ export function rivalLineup(player: CarSpec, count: number, seed: number): Rival
 export function lineupFrom(pool: readonly CarSpec[], count: number, seed: number): RivalEntry[] {
   const specs = drawSpecs(pool, count, seed);
   // 차 고르기와 다른 난수열(차 고르는 순서를 건드리지 않는다).
-  const rng = createRng(seed + 101);
-  const order = DRIVERS.map(seatOf);
-  for (let i = order.length - 1; i > 0; i--) {
-    const j = Math.floor(rng.next() * (i + 1));
-    [order[i], order[j]] = [order[j]!, order[i]!];
-  }
+  const order = mix(DRIVERS.map(seatOf), createRng(seed + 101));
   const free = [...order];
   const used = new Map<string, number[]>();
   return specs.map((spec) => {

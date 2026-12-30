@@ -1,6 +1,7 @@
 import { BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, Vector3, type Mesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { assetUrl } from '../../../../core/assetUrl';
 import { patchMaterial } from '../../../core/materialPatch';
 import { unpackBoulders } from './bake/boulders';
 import { DETAIL, type GroundUniforms } from './ground';
@@ -74,7 +75,7 @@ export class Rocks {
         if (!r.ok) throw new Error(`boulders.bin: ${r.status}`);
         return unpackBoulders(new Uint8Array(await r.arrayBuffer()));
       }),
-      ...MODELS.map((k) => loader.loadAsync(`${import.meta.env.BASE_URL}assets/props/${k}.glb`).then((g) => plain(g.scene.getObjectByProperty('isMesh', true) as Mesh))),
+      ...MODELS.map((k) => loader.loadAsync(assetUrl(`assets/props/${k}.glb`)).then((g) => plain(g.scene.getObjectByProperty('isMesh', true) as Mesh))),
     ]);
     if (this.dead) {
       for (const g of models) g.dispose();

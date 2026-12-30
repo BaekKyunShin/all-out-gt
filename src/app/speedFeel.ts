@@ -59,7 +59,10 @@ export interface SpeedFeelState {
   boostStarted: boolean;
 }
 
-/** URL ?comfort=0~1: 번짐·흔들림 계열 배수(멀미가 나면 낮춘다). 없거나 잘못되면 1. */
+/**
+ * URL ?comfort=0~1: 번짐·흔들림 계열 배수(멀미가 나면 낮춘다). 없거나 잘못되면 1.
+ * 컴퓨터의 「움직임 줄이기」로는 낮추지 않는다(사용자 결정 2026-12-30): 윈도우에서 빠르게 하려고 애니메이션 효과를 끈 사람까지 속도감을 잃는다.
+ */
 export function comfortFromQuery(search: string): number {
   const raw = new URLSearchParams(search).get('comfort');
   if (raw === null || raw.trim() === '') return 1;

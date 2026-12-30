@@ -12,5 +12,6 @@
  * → `UPDATE_ENGINE_GOLDEN=1 npx vitest run --project unit src/sim/determinism.engines.test.ts`
  * 트랙을 하나 더하는 것은 올리지 않는다 — 이미 있는 기록의 물리는 그대로다(versionGuard의 diffParts가 추가로 따로 세고 REGEN_ADDED_TRACK을 알려 준다).
  * (`src/data/handling.slow.test.ts`가 깨져도 물리가 바뀐 것이다.)
+ * 배포한 적이 없는 버전: 3 · 5(벽 규칙과 S 등급) · 6(A · B 등급의 선회 · 제동). 7은 핸들링을 공개돼 있던 값 위로 되돌리고 720S · 타이칸 · GT-R · R8을 제동 · 가속 · 최고 속도로 맞춘 것.
  */
-export const SIM_VERSION = 4;
+export const SIM_VERSION = 7;

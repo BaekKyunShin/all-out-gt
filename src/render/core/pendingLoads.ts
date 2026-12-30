@@ -1,4 +1,5 @@
-import { DefaultLoadingManager, TextureLoader, type Texture } from 'three';
+import { DefaultLoadingManager, ImageLoader, Texture } from 'three';
+import { askAgain } from '../../core/askAgain';
 
 let pending = false;
 DefaultLoadingManager.onStart = () => {
@@ -24,11 +25,30 @@ export function sceneLoad<T>(work: Promise<T>): Promise<T> {
   return work;
 }
 
+/** 끝내 받지 못한 사진과 그 주소. */
+const lost = new WeakMap<Texture, string>();
+
+function fill(t: Texture, url: string): void {
+  lost.delete(t);
+  const work = askAgain(() => new ImageLoader().loadAsync(url)).then((image) => {
+    t.image = image;
+    t.needsUpdate = true;
+  });
+  sceneLoad(work).catch(() => lost.set(t, url));
+}
+
 /** 사진 한 장을 바로 쓸 수 있는 텍스처로 돌려주고(그림은 오는 대로 들어간다) 장면에 늦게 붙는 것으로 센다. */
 export function sceneTexture(url: string): Texture {
-  let done!: () => void;
-  void sceneLoad(new Promise<void>((next) => (done = next)));
-  return new TextureLoader().load(url, done, undefined, done);
+  const t = new Texture();
+  fill(t, url);
+  return t;
+}
+
+/** 담아 두고 나눠 쓰는 사진을 다시 꺼낼 때: 끝내 받지 못했던 것이면 같은 텍스처에 다시 받는다 — 그것을 쥔 재질이 모두 되살아난다. */
+export function refill(t: Texture): Texture {
+  const url = lost.get(t);
+  if (url !== undefined) fill(t, url);
+  return t;
 }
 
 export const sceneLoadsPending = (): boolean => late.size > 0;

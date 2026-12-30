@@ -3,9 +3,12 @@ import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './site.css';
 import { alive, onEnd } from './life'; // 맨 먼저(까닭은 그 파일)
 import { enterFullscreen, keyboardLock } from '../src/app/enterFullscreen';
+import { drawAnyway, drawsAnyway, graphics, type Graphics } from '../src/app/graphics';
+import { SOFTWARE_NOTICE } from '../src/ui/copy';
 import { mountBanner, type BannerHandle } from './banner';
 import { accountBest, accountLaps, initAuth, initialOf, type Session } from './auth';
-import { detectDevice, hasWebGL2 } from './device';
+import { mountHeroCopy } from './copyLink';
+import { detectDevice } from './device';
 import { handOver } from './handover';
 import { closeLaunch, dressLaunch, fitLaunch, LAUNCH_MS, openLaunch, rememberPhoto, settleLaunch } from './launch';
 import { firstCar, withLastCar } from './links';
@@ -16,6 +19,7 @@ import { mountInvite } from './invite';
 import { mountLogin } from './loginDialog';
 import { gamePages, prefetchGame, warmGame } from './prefetch';
 import { readLastCar } from './returning';
+import { countVisits, type Visits } from './visits';
 
 const root = document.documentElement;
 const device = detectDevice();
@@ -223,8 +227,8 @@ for (const t of tabs) {
 }
 
 // ── 시작 버튼(데스크톱만 보인다): 누른 순간 전체 화면이 켜지고, 히어로 사진이 화면 가득 펼쳐져 게임 로딩 화면이 되면(site/launch.ts) 이 문서가 그대로
-//    게임이 된다(site/handover.ts — 페이지를 옮기면 전체 화면이 풀린다). 3D를 못 그리는 브라우저에서는 안내 시트 ──
-// 휴대폰에는 시작 버튼이 없다(「PC 키보드로 하는 게임이에요. PC에서 'ALL OUT GT'를 검색해 보세요.」 한 줄 안내만).
+//    게임이 된다(site/handover.ts — 페이지를 옮기면 전체 화면이 풀린다). 3D를 못 그리거나 그래픽 가속이 꺼진 브라우저에서는 안내 시트 ──
+// 휴대폰에는 시작 버튼이 없다(PC에서 열 주소 한 줄과 「링크 복사」만 — site/copyLink.ts).
 const sheet = document.querySelector<HTMLDialogElement>('[data-sheet]');
 const launch = document.querySelector<HTMLElement>('[data-launch]');
 let navigating = false;
@@ -232,6 +236,7 @@ let navigating = false;
 let moved = false;
 /** 안전 걷기 타이머(페이지를 옮길 때만). 뒤로 가기(bfcache)로 돌아오면 얼었던 타이머가 이어 돌아 새로 누른 덮개를 걷지 않게 지운다. */
 let stuckTimer = 0;
+let visits: Visits | undefined;
 /** 덮개 사진을 떠 있는 장에 맞춘다(시작 버튼이 있는 기기만). 덮개를 켜지 않는 움직임 줄인 화면도 — 게임에 넘기는 이름이 덮개 사진이다. */
 const dress = (): void => {
   if (launch && device.canPlay) dressLaunch(launch);
@@ -240,9 +245,10 @@ const dress = (): void => {
 document.addEventListener('click', (e) => {
   const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[data-play]');
   if (!a || !device.canPlay || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  if (!hasWebGL2()) {
+  const draws = graphics();
+  if (draws === 'none' || (draws === 'software' && !drawsAnyway())) {
     e.preventDefault();
-    openSheet(a.href);
+    openSheet(a.href, draws);
     return;
   }
   if (!launch) return;
@@ -255,6 +261,7 @@ document.addEventListener('click', (e) => {
 function startGame(launch: HTMLElement, href: string): void {
   const fullscreen = enterFullscreen(document, keyboardLock()); // 맨 먼저: 브라우저는 누른 이 순간에만 허락한다
   rememberPhoto(launch); // 게임 로딩 화면이 지금 떠 있는 사진으로 선다
+  visits?.start();
   const still = reduceMotion.matches;
   openLaunch(launch, { still });
   const fit = (): void => fitLaunch(launch);
@@ -296,14 +303,23 @@ addEventListener('pageshow', (e) => {
 // 「게임 시작」 뒤에는 랜딩과 게임이 한 문서의 두 주소라(site/handover.ts), 앞으로 가기로 게임에 가도 브라우저는 주소만 바꾼다 → 그 주소를 새로 연다.
 // 게임 쪽의 같은 규칙은 index.html에 있다.
 const here = location.pathname;
+if (here === '/play/') location.reload(); // 뒤로 온 이 화면의 스크립트가 돌기 전에 이미 앞으로 갔다(그 누름은 아무도 듣지 못했다)
 addEventListener('popstate', () => {
   if (location.pathname !== here) location.reload();
 });
 
-function openSheet(href: string): void {
+/** 게임을 열지 않은 까닭을 알린다. HTML의 글은 3D를 못 그리는 브라우저의 것이고, 그래픽 가속이 꺼진 PC면 게임 로딩 화면과 같은 말로 바꾼다. */
+function openSheet(href: string, why: Exclude<Graphics, 'card'>): void {
   if (!sheet) return;
   const anyway = sheet.querySelector<HTMLAnchorElement>('[data-anyway]');
   if (anyway) anyway.href = new URL(href, location.href).href;
+  if (why === 'software') {
+    const { title, lines, act } = SOFTWARE_NOTICE;
+    sheet.querySelector('#sheet-title')!.textContent = title;
+    sheet.querySelector('#sheet-body')!.textContent = `${lines.join('. ')}.`;
+    if (anyway) anyway.textContent = act;
+    anyway?.addEventListener('click', () => drawAnyway(), { once: true }); // 이어 열리는 게임이 또 묻지 않게
+  }
   sheet.showModal();
   anyway?.focus();
 }
@@ -315,7 +331,7 @@ sheet?.addEventListener('click', (e) => {
 //    시작 버튼에 손이 머물면 첫 차 모델까지 ──
 if (device.canPlay) {
   const idle = (): void => {
-    if (hasWebGL2() && !device.saveData) prefetchGame(device);
+    if (graphics() === 'card' && !device.saveData) prefetchGame(device);
   };
   if ('requestIdleCallback' in window) requestIdleCallback(idle, { timeout: 3000 });
   else setTimeout(idle, 1200);
@@ -388,6 +404,8 @@ if (!mountInvite()) {
   startMotion();
   motionOn = true;
   mountInfo(showToast); // 소식 · 에셋 출처 · 버그 제보 창(저장소로 내보내지 않는다)
+  if (!device.canPlay) mountHeroCopy(showToast);
+  visits = countVisits();
 }
 
 function watchVisible(el: Element, changed: (seen: boolean) => void, rootMargin?: string): void {

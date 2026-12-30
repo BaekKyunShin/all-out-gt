@@ -29,14 +29,20 @@ const RACE_ENTRIES: readonly Entry[] = [
     action: 'restart',
     label: '다시 시작',
     hint: '같은 조건으로 처음부터',
-    confirm: { hint: '이 레이스의 기록은 남지 않습니다.\n한 번 더 누르면 다시 시작합니다.', prompt: '레이스를 그만두고 다시 시작' },
+    confirm: { hint: '이 레이스 기록은 남지 않습니다.\n한 번 더 누르면 다시 시작합니다.', prompt: '레이스를 그만두고 다시 시작' },
+  },
+  {
+    action: 'setup',
+    label: '트랙·차 바꾸기',
+    hint: '레이스 설정으로',
+    confirm: { hint: '이 레이스 기록은 남지 않습니다.\n한 번 더 누르면 바꾸러 갑니다.', prompt: '그만두고 트랙·차 바꾸기' },
   },
   VOLUME_ENTRY,
   {
     action: 'menu',
     label: '메뉴로',
     hint: '레이스를 끝내고 메인 메뉴로',
-    confirm: { hint: '이 레이스의 기록은 남지 않습니다.\n한 번 더 누르면 메뉴로 나갑니다.', prompt: '레이스를 그만두고 메뉴로' },
+    confirm: { hint: '이 레이스 기록은 남지 않습니다.\n한 번 더 누르면 메뉴로 나갑니다.', prompt: '레이스를 그만두고 메뉴로' },
   },
 ];
 
@@ -53,16 +59,16 @@ const CHALLENGE_ENTRIES: readonly Entry[] = [
 ];
 
 /**
- * 일시정지: 왼쪽 아래 목록(계속하기 · 다시 시작 · 소리 크기 · 메뉴로 — 메인 목록과 같은 자리) + 그 밑의 지금 레이스 한 줄
+ * 일시정지: 왼쪽 아래 목록(계속하기 · 다시 시작 · 트랙·차 바꾸기 · 소리 크기 · 메뉴로 — 메인 목록과 같은 자리) + 그 밑의 지금 레이스 한 줄
  * (순위 · 랩 · 최고 랩) + 오른쪽 아래 조작 안내(키캡 격자). Esc로 바로 계속한다.
  *
- * 다시 시작·메뉴로는 진행 중인 레이스를 버린다. 이 화면에서는 주행 키(W·S·Space)가 그대로 이동·선택 키라
+ * 다시 시작·트랙·차 바꾸기·메뉴로는 진행 중인 레이스를 버린다. 이 화면에서는 주행 키(W·S·Space)가 그대로 이동·선택 키라
  * 잘못 누르기 쉬워서, 처음 누르면 그 자리에서 확인 상태가 되고 한 번 더 눌러야 실행한다. 다른 항목으로 옮기면 풀린다.
  *
  * 소리 크기는 설정 화면과 같은 네 단계를 그 자리에서 ←→(마우스는 값 누르기)로 바꾼다. 바로 저장되고 게임이 따라 적용한다(settingsLink).
  *
- * 기록 도전(게임이 알려 주는 판의 종류)이면 목록은 계속하기 · 다시 시작 · 트랙·차 바꾸기 · 소리 크기 · 메뉴로(확인 없음),
- * ⌫(Backspace — 맥 delete)가 다시 시작이고 뒤로(계속하기)는 Esc만, 한 줄은 목표 · 차이(첫 판은 줄 없음).
+ * 기록 도전(게임이 알려 주는 판의 종류)이면 같은 목록에 확인이 없고, ⌫가 다시 시작이고, 한 줄은 목표 · 차이(첫 판은 줄 없음).
+ * 뒤로(계속하기)는 어느 쪽이든 Esc만: 레이스에서 ⌫는 아무 일도 하지 않는다 — 결과 화면에서 「다시 시작」인 키가 여기서만 「계속하기」이면 헷갈린다.
  * ⌫ 다시 시작은 오른쪽 키 판에만 쓴다(목록에도 있어 아래 조작 안내 줄은 레이스와 같다).
  */
 export const pause: ScreenRender = (ctx, root) => {
@@ -78,7 +84,7 @@ export const pause: ScreenRender = (ctx, root) => {
   const run = (action: PauseAction): void => {
     if (action === 'resume') ctx.resume();
     else if (action === 'restart') ctx.restart();
-    else if (action === 'setup') ctx.toChallengeSetup();
+    else if (action === 'setup') ctx.toSetup(challenge ? 'challenge' : 'race');
     else ctx.toMenu();
   };
 
@@ -191,9 +197,9 @@ export const pause: ScreenRender = (ctx, root) => {
         stepVolume(dir === 'left' ? -1 : 1);
         return true;
       }
-      // 기록 도전: Backspace는 뒤로(계속하기)가 아니라 다시 시작이다. 꾹 누른 반복은 삼킨다(한 번에 한 번).
-      if (!challenge || e.code !== 'Backspace') return false;
-      if (!e.repeat) ctx.restart();
+      // ⌫는 뒤로(계속하기)가 아니다: 기록 도전에서는 다시 시작(꾹 누른 반복은 삼킨다 — 한 번에 한 번), 레이스에서는 아무 일도 없다.
+      if (e.code !== 'Backspace') return false;
+      if (challenge && !e.repeat) ctx.restart();
       return true;
     },
     dispose: () => watch?.disconnect(),

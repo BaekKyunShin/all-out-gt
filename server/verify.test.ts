@@ -80,9 +80,9 @@ describe('기록 검증(설계 3-3)', () => {
     [
       '결승 뒤에 조작 변화·복귀를 덧붙임(다시 달리기는 결승에서 멈춰 한 번도 쓰이지 않는다)',
       (log: InputLog) => {
-        const finish = log.ticks;
+        const finish = log.ticks, last = log.changes.at(-1)!, other = last.steer === 1 ? 0 : 1;
         log.ticks += 3000;
-        for (let k = 0; k < 1000; k++) log.changes.push({ ...log.changes[0]!, tick: finish + 2 * k, steer: k % 2 });
+        for (let k = 0; k < 1000; k++) log.changes.push({ ...last, tick: finish + 2 * k, steer: k % 2 ? last.steer : other });
         log.recovers.push(finish + 2500);
       },
     ],
