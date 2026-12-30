@@ -3,12 +3,12 @@ import { TEAMS } from './teams';
 import { DRIVERS, liveryColor, shortName } from './drivers';
 
 /** 실제 선수의 방송 약칭(겹치면 실존 인물로 읽힌다). */
-const REAL_TAGS = 'VER HAM LEC NOR SAI ALO RUS PER PIA GAS OCO STR TSU ALB HUL MAG BOT ZHO RIC SAR LAW BEA COL ANT DOO HAD BOR VET RAI MAS BUT WEB ROS KUB KOV GRO KVY GIO LAT MSC MAZ DEV SEN PRO'.split(' ');
+const REAL_TAGS = 'VER HAM LEC NOR SAI ALO RUS PER PIA GAS OCO STR TSU ALB HUL MAG BOT ZHO RIC SAR LAW BEA COL ANT DOO HAD BOR VET RAI MAS BUT WEB ROS KUB KOV GRO KVY GIO LAT MSC MAZ DEV SEN PRO LIN'.split(' ');
 
 describe('가상 드라이버 명단', () => {
-  it('팀마다 한 명씩, 세계에 이미 있는 팀(피트 차고 간판·대형 화면)에 속한다', () => {
-    expect(DRIVERS).toHaveLength(TEAMS.length);
-    expect(DRIVERS.map((d) => d.team).sort()).toEqual(TEAMS.map((t) => t.code).sort());
+  it('서른 명이고, 세계에 이미 있는 팀(피트 차고 간판·대형 화면)마다 세 명씩이다', () => {
+    expect(DRIVERS).toHaveLength(30);
+    for (const t of TEAMS) expect(DRIVERS.filter((d) => d.team === t.code), t.code).toHaveLength(3);
   });
 
   it('약칭은 대문자 세 글자, 서로 다르고 팀 약칭과도 겹치지 않는다', () => {
@@ -35,7 +35,11 @@ describe('가상 드라이버 명단', () => {
   });
 
   it('짧은 이름: 이름 머리글자 + 성', () => {
-    expect(shortName({ name: 'Matteo Rivani', tag: 'RIV', team: 'VEL' })).toBe('M. Rivani');
+    expect(shortName({ name: 'Matteo Rivaldi', tag: 'RIV', team: 'VEL' })).toBe('M. Rivaldi');
+  });
+
+  it('짧은 이름은 결과표 칸에 맞춰 열두 글자까지다', () => {
+    for (const d of DRIVERS) expect(shortName(d).length, d.name).toBeLessThanOrEqual(12);
   });
 });
 

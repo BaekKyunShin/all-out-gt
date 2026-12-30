@@ -101,7 +101,7 @@
 | HUD | 타이밍 타워(팀 색 띠 + 드라이버 약칭), 속도계 다시 그림, 결과표, 시네마틱 자막. 정보 라벨 한글화 | `src/ui/hud/` |
 | 메뉴 배경 | 화면별 카메라 구도(차가 UI에 안 가림), 메뉴 전용 배경 흐림, 하늘 사진 미리 올리기 | `src/app/menuStage.ts`, `src/render/core/pipeline.ts` |
 | 브랜드 | ALL OUT GT 로고 파일 하나(타이틀·메인 `<img>`, 트랙 자사 간판은 캔버스 그림), 파비콘 묶음(3-15절) | `src/core/brand/`, `public/assets/brand/`, `scripts/assets/brand.mjs` |
-| 게임 연결 | 설정(주행 보조·소리 크기) 실제 적용, 가상 드라이버 10명·팀 색, 자동 일시정지·떠나기 확인, 개발 키는 dev 서버의 주행 중에만 | `src/app/{settingsLink,lineup,pageGuard}.ts`, `src/data/drivers.ts` |
+| 게임 연결 | 설정(주행 보조·소리 크기) 실제 적용, 가상 드라이버 30명(3-44절)·팀 색, 자동 일시정지·떠나기 확인, 개발 키는 dev 서버의 주행 중에만 | `src/app/{settingsLink,lineup,pageGuard}.ts`, `src/data/drivers.ts` |
 | 흐린 밤 하늘 | 비·안개·눈 오는 밤이 검게 보이던 문제 → 도시 불빛이 구름에 비치는 하늘·안개 색 | `src/data/conditions.ts`(`cityGlowSky`), `src/render/env/sky.ts` |
 | 차 모델 | AMG 바퀴 뜸·꺾임, 캘리퍼가 바퀴와 같이 돌던 것(11종), 밝은 창유리(3종), 아벤타도르 도장, 메뉴 차 색 적용. 차 옆모습 썸네일 12장 | `src/render/car/{wheelFit,modelCar,carMaterials}.ts`, `scripts/assets/car-thumbs.mjs` |
 | 멈춤 줄이기 | 출발 233 → 50ms, 차고 차 교체 250 → 67ms, 다시 시작 167 → 17ms, 하늘 미리보기 131~163 → 25~37ms(에이전트 측정) | `src/app/Game.ts`, `src/render/env/warmQueue.ts` |
@@ -714,6 +714,13 @@
 
 - **내 기록 화면**(PR #102): 이름표가 「싱글 레이스」로 길어져 작은 창에서 서킷 이름에 닿았다 → 서킷 이름의 「서킷」을 떼고, 이름표가 아래 조건 줄의 폭을 차지하지 않게 했다.
 - **배포 끝**(2026-12-30 12:09, PR #102 `eabcf2a2`, 배포 `dpl_JAuKhj6DXursHKSdKnL5cKhdFXR6` — DB와 방 서버는 그대로, 올린 결과물 92.7MB). 랜딩 소식은 올리지 않는다(사용자 결정). 공개 주소에서 랜딩(PC · 휴대폰 · WebKit), 「게임 시작」 → 싱글 레이스 출발, 내 기록 화면, 캐시 규칙과 옛 주소의 이동을 오류 없이 봤다.
+
+### 3-44. AI 드라이버 30명 (2026-12-30, 브랜치 `feat/driver-names`)
+
+- **이름**: 10명 → 30명(팀마다 셋). 절반은 귀에 익은 미국식 이름이고 나머지는 영국 · 이탈리아 · 북유럽 · 독일 · 프랑스 · 스페인 · 네덜란드 · 일본이다. 한국 이름은 넣지 않는다(사용자 결정). 처음 안의 Wyatt · Colt · Braddock 같은 이름은 낯설다고 해서 흔한 이름으로 바꿨다. 위키데이터에 같은 이름의 레이서가 없는 것을 골랐다(2026-12-30 조회 — 흔한 이름이라 다른 분야의 동명이인은 있다).
+- **뽑기**(`src/app/lineup.ts`): 한 판에는 팀마다 한 명만 나온다 — 차 색으로 상대를 가리기 때문이다. 팀 색의 차례는 예전과 같고, 팀에서 누가 나올지만 따로 뽑는다.
+- **친구 방**: 옛 탭과 새 탭이 서로 다른 이름을 보지 않게 `ROOM_RULES` 6 → 7. 달리는 판은 비트까지 전과 같다. `SIM_VERSION` · `ROOM_PROTOCOL` · 방 서버 · DB는 그대로다.
+- 대기실에서 서른 명 누구의 이름도 잘리지 않는 것은 `room.browser.test.ts`가 본다.
 
 ## 4. 다음 할 일 (우선순위 순)
 

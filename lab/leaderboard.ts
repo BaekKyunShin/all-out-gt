@@ -716,7 +716,7 @@ function raceRows(): ResultRow[] {
   };
   return RACE_CARS.map((carId, i) => {
     const player = i === 1;
-    const d = DRIVERS[i]!;
+    const d = DRIVERS[i * 3]!; // 팀마다 세 명이라 셋씩 건너뛰면 팀이 겹치지 않는다
     return {
       position: i + 1,
       name: name(carId),

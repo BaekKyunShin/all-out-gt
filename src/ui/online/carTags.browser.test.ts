@@ -66,7 +66,7 @@ describe('대기실 차 위 이름표', () => {
 
   it('AI 이름은 사람보다 흐리지만, 밝은 눈길과 번진 전조등 위에서도 읽힌다', async () => {
     document.body.style.cssText = 'margin: 0; height: 100vh; background: rgb(172, 170, 166)';
-    const [human, ai] = await draw([car({ mine: true, x: 0.3 }), car({ key: 'ai0', human: false, name: 'Matteo Rivani', x: 0.7 })]);
+    const [human, ai] = await draw([car({ mine: true, x: 0.3 }), car({ key: 'ai0', human: false, name: 'Matteo Rivaldi', x: 0.7 })]);
     for (const a of document.getAnimations()) a.finish();
     const seen = await contrast(ai!.querySelector('span:not(.rm-ai)')!);
     document.body.removeAttribute('style');
