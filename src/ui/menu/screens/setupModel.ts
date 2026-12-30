@@ -232,6 +232,9 @@ const HEAD_MAP_PAD = 0.075;
 const HEAD_MAP_ASPECT_MIN = 0.6;
 const HEAD_MAP_ASPECT_MAX = 1.6;
 
+/** 좁은 자리의 서킷 이름: 「서킷」을 뗀다(고르기 줄 · 내 기록). 읽어 주는 이름에는 온 이름을 쓴다. */
+export const shortTrackName = (name: string): string => name.replace(/ 서킷$/, '');
+
 /**
  * 트랙 머리(킷 `trackHead`)에 넣을 값: 이름 · "영문 · 길이" · 지도. 메인·기록·레이스 설정이 같이 쓴다.
  * 지도 높이(mapHeight, SVG 좌표)는 화면이 정하고 폭은 트랙 모양에 맞춘다 — 그래야 길의 왼쪽 끝이 정렬선에 닿는다.

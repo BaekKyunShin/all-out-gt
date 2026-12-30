@@ -7,11 +7,14 @@ import { describe, expect, it } from 'vitest';
  * - 게임은 「3D 레이싱 게임」이라고 부른다. 「실사」는 찍은 영상으로 읽힐 수 있어 쓰지 않는다.
  */
 const read = (path: string): string => readFileSync(path, 'utf8');
-const html = read('site/index.html').replace(/<!--[\s\S]*?-->/g, '');
+const bare = (path: string): string => read(path).replace(/<!--[\s\S]*?-->/g, '');
+const html = bare('site/index.html');
+const game = bare('index.html');
 const llms = read('public/llms.txt');
 const readme = read('README.md');
 const KO_NAME = '올아웃 GT';
-const description = /<meta name="description" content="([^"]+)"/.exec(html)![1]!;
+const descriptionOf = (page: string): string => /<meta name="description" content="([^"]+)"/.exec(page)![1]!;
+const description = descriptionOf(html);
 const graph = (JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]!) as { '@graph': { '@type': string; name?: string; alternateName?: string; description?: string }[] })['@graph'];
 const node = (type: string) => graph.find((n) => n['@type'] === type)!;
 
@@ -26,6 +29,10 @@ describe('소개 글', () => {
     expect(node('VideoGame').description).toBe(description);
   });
 
+  it('게임 페이지(/play/)의 설명도 같은 글이다', () => {
+    expect(descriptionOf(game)).toBe(description);
+  });
+
   it('AI 검색용 소개(llms.txt)와 README의 첫 문장도 같은 이름으로 시작한다', () => {
     expect(llms).toContain(`\n> ${description.split('. ')[0]}.`);
     expect(llms).toContain(`\n- 한글 이름: ${KO_NAME}\n`);
@@ -33,7 +40,7 @@ describe('소개 글', () => {
   });
 
   it('「실사」라고 부르지 않는다', () => {
-    for (const text of [html, llms, readme]) expect(text).not.toContain('실사');
+    for (const text of [html, game, llms, readme]) expect(text).not.toContain('실사');
   });
 });
 

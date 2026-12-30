@@ -14,8 +14,8 @@ beforeEach(() => {
 });
 afterEach(() => m.dispose());
 
-/** 메뉴에서 고를 수 있는 트랙(기록 화면에 늘 나오는 칸), 차례대로. */
-const NAMES = ['크레센트 베이 서킷', '알프스 밸리 서킷', '레드 캐니언 서킷', '네오 시티 서킷'];
+/** 메뉴에서 고를 수 있는 트랙(기록 화면에 늘 나오는 칸), 차례대로. 이름은 「서킷」을 뗀다(랜딩의 내 기록 표와 같다 — 읽어 주는 이름에는 붙인다). */
+const NAMES = ['크레센트 베이', '알프스 밸리', '레드 캐니언', '네오 시티'];
 const TRACK_IDS = ['coast', 'alpine', 'canyon', 'city'] as const;
 
 const lap = { carId: 'porsche-911-gt3-rs', timeOfDay: 'sunset', weather: 'rain' } as const;
@@ -50,8 +50,8 @@ describe('기록 — 빈 상태', () => {
     expect(m.$$('.mn-record .k-track__sub').filter((el) => el.getClientRects().length > 0)).toHaveLength(0);
     expect(m.$$('.mn-record .k-track__map')).toHaveLength(4);
     expect(m.$('.mn-record__v')).toBeNull();
-    // 아래 기록 도전 줄에 기록이 있을 수 있어 「레이스」 기록이 없다고 범위를 밝힌다. 설명 문장은 없다.
-    expect(m.texts('.mn-record__lead')).toEqual(NAMES.map(() => '아직 레이스 기록이 없습니다'));
+    // 아래 기록 도전 줄에 기록이 있을 수 있어 「싱글 레이스」 기록이 없다고 범위를 밝힌다. 설명 문장은 없다.
+    expect(m.texts('.mn-record__lead')).toEqual(NAMES.map(() => '싱글 레이스 기록이 없습니다'));
     expect(m.texts('.mn-record__race')).toEqual(NAMES.map(() => '레이스 설정으로'));
     // 글은 이름 바로 아래, 버튼은 그 머리줄의 오른쪽 가운데(줄을 더 쓰지 않는다)
     await document.fonts.ready;
@@ -140,8 +140,8 @@ describe('기록 — 기록이 있을 때', () => {
     expect(time.classList.contains('is-empty')).toBe(false);
     // 차는 바로 아래 기록 도전 칸 · 랭킹과 같은 짧은 이름(같은 차를 두 이름으로 부르지 않는다)
     expect(m.$('.mn-record__car')!.textContent).toBe('911 GT3 RS');
-    // 아래 숫자 셋은 「기록 도전」이고, 큰 숫자는 레이스의 기록이다
-    expect(m.$('.mn-record__lap-k')!.textContent).toBe('레이스');
+    // 아래 숫자 셋은 「기록 도전」이고, 큰 숫자는 싱글 레이스의 기록이다(메인 메뉴 · 랜딩의 내 기록 표와 같은 이름)
+    expect(m.$('.mn-record__lap-k')!.textContent).toBe('싱글 레이스');
     expect(m.$<HTMLImageElement>('.mn-record__thumb')!.src).toContain('/assets/cars/thumbs/porsche-911-gt3-rs.webp');
     expect(m.$('.mn-record__facts')!.textContent).toMatch(/^노을 · 비 · 2026\.\d\d\.\d\d$/);
     expect(m.$('.mn-record__race')).toBeNull();

@@ -121,13 +121,19 @@
   justify-items: end;
   gap: var(--s-8);
 }
-/* 랩의 이름표와 숫자: 이름표는 숫자 왼쪽, 같은 밑줄에(레이스 설정의 「총 11.4 km」와 같은 꼴). */
+/*
+ * 랩의 이름표와 숫자: 이름표는 숫자 왼쪽, 같은 밑줄에(레이스 설정의 「총 11.4 km」와 같은 꼴).
+ * 이름표는 폭을 차지하지 않는다: 첫 줄에만 있어, 칸을 넓히면 아래 조건 줄이 까닭 없이 좁아져 작은 창에서 잘린다.
+ */
 .mn-record__lapline {
+  position: relative;
   display: flex;
-  align-items: baseline;
-  gap: var(--s-8);
 }
 .mn-record__lap-k {
+  position: absolute;
+  right: calc(100% + var(--s-8));
+  bottom: -0.21em; /* 숫자와 같은 밑줄 */
+  white-space: nowrap;
   font-size: var(--fs-14);
   line-height: 1;
   color: var(--mute);

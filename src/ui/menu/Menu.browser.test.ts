@@ -872,7 +872,7 @@ describe('기록 · 설정', () => {
     const { menu, race } = make();
     menu.show('records');
     expect(root().querySelector('.mn-record__v')).toBeNull();
-    expect(root().querySelector('.mn-record__lead')?.textContent).toBe('아직 레이스 기록이 없습니다');
+    expect(root().querySelector('.mn-record__lead')?.textContent).toBe('싱글 레이스 기록이 없습니다');
     // 기록 화면 첫 칸 = 기본(1번) 트랙인 해안 코스.
     race.add(raceAt('coast', 83184, { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear' }));
     menu.show('records');
