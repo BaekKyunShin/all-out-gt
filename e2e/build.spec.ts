@@ -284,12 +284,12 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(strip).toContain('aria-label="최신 소식과 내 최고 랩"');
   expect([...strip.matchAll(/<li class="strip__cell[^"]*">/g)]).toHaveLength(2);
   expect(strip).not.toContain('마지막 업데이트');
-  // 내 기록 표: 줄은 게임의 서킷 모두(서킷 이름은 게임 데이터에서 「서킷」을 뗀 것), 열은 레이스 · 기록 도전, 칸은 처음(로그인 전)에 빈 랩.
+  // 내 기록 표: 줄은 게임의 서킷 모두(서킷 이름은 게임 데이터에서 「서킷」을 뗀 것), 열은 싱글 레이스 · 기록 도전, 칸은 처음(로그인 전)에 빈 랩.
   const laps = /<table class="laps">[\s\S]*?<\/table>/.exec(html)![0];
   const circuit = (ko: string): string => ko.replace(/ 서킷$/, '');
   expect([...laps.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map((m) => m[1])).toEqual(CIRCUITS.map((t) => circuit(t.name.ko)));
   expect([...laps.matchAll(/<th scope="col">([^<]+?) <span class="laps__note">([^<]+)<\/span><\/th>/g)].map((m) => [m[1], m[2]])).toEqual([
-    ['레이스', 'AI와 대결'],
+    ['싱글 레이스', 'AI와 대결'],
     ['기록 도전', '혼자 한 바퀴'],
   ]);
   expect([...laps.matchAll(/<span class="lap is-none"><span aria-hidden="true">–:––\.–––<\/span>/g)]).toHaveLength(2 * CIRCUITS.length);

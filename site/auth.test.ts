@@ -364,16 +364,16 @@ describe('화면 도우미', () => {
     expect(initialOf('👍🏽fast')).toBe('👍🏽');
   });
 
-  it('계정 기록: 서킷마다 레이스 · 기록 도전 두 칸, 순서대로. 기록 없는 칸도 있다(랩 없음)', () => {
+  it('계정 기록: 서킷마다 싱글 레이스 · 기록 도전 두 칸, 순서대로. 기록 없는 칸도 있다(랩 없음)', () => {
     const s = { nickname: 'x', race: { coast: 63_061, canyon: 82_250, city: 64_905 }, challenge: { alpine: 84_120, city: 68_412 } };
     expect(accountLaps(s).map((l) => [l.key, l.name, l.kindName, l.ms, l.time])).toEqual([
-      ['coast:race', '크레센트 베이', '레이스', 63_061, '1:03.061'],
+      ['coast:race', '크레센트 베이', '싱글 레이스', 63_061, '1:03.061'],
       ['coast:challenge', '크레센트 베이', '기록 도전', null, null],
-      ['alpine:race', '알프스 밸리', '레이스', null, null],
+      ['alpine:race', '알프스 밸리', '싱글 레이스', null, null],
       ['alpine:challenge', '알프스 밸리', '기록 도전', 84_120, '1:24.120'],
-      ['canyon:race', '레드 캐니언', '레이스', 82_250, '1:22.250'],
+      ['canyon:race', '레드 캐니언', '싱글 레이스', 82_250, '1:22.250'],
       ['canyon:challenge', '레드 캐니언', '기록 도전', null, null],
-      ['city:race', '네오 시티', '레이스', 64_905, '1:04.905'],
+      ['city:race', '네오 시티', '싱글 레이스', 64_905, '1:04.905'],
       ['city:challenge', '네오 시티', '기록 도전', 68_412, '1:08.412'],
     ]);
     expect(accountLaps({ nickname: 'x', race: {}, challenge: {} }).map((l) => l.time)).toEqual(Array(8).fill(null));
@@ -402,7 +402,7 @@ describe('화면 도우미', () => {
     const all = accountLaps({ nickname: 'x', race: {}, challenge: {} });
     const SKEL = '<span class="skel"><span class="sr-only">불러오는 중</span></span>';
 
-    it('줄은 서킷 이름, 열은 「레이스」·「기록 도전」, 칸 이름(data-lap)은 계정 기록과 같은 순서', () => {
+    it('줄은 서킷 이름, 열은 「싱글 레이스」·「기록 도전」, 칸 이름(data-lap)은 계정 기록과 같은 순서', () => {
       const rows = [...table.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map((m) => m[1]);
       const cols = [...table.matchAll(/<th scope="col">([^<]+?) <span/g)].map((m) => m[1]);
       const cells = [...table.matchAll(/data-lap="([^"]+)"/g)].map((m) => m[1]);
@@ -411,9 +411,9 @@ describe('화면 도우미', () => {
       expect(cells).toEqual(all.map((l) => l.key));
     });
 
-    it('열 이름 아래 짧은 설명 한 줄(같은 머리 칸 안 — 읽는 프로그램에는 「레이스 AI와 대결」)', () => {
+    it('열 이름 아래 짧은 설명 한 줄(같은 머리 칸 안 — 읽는 프로그램에는 「싱글 레이스 AI와 대결」)', () => {
       const heads = [...table.matchAll(/<th scope="col">([\s\S]*?)<\/th>/g)].map((m) => m[1]);
-      expect(heads).toEqual(['레이스 <span class="laps__note">AI와 대결</span>', '기록 도전 <span class="laps__note">혼자 한 바퀴</span>']);
+      expect(heads).toEqual(['싱글 레이스 <span class="laps__note">AI와 대결</span>', '기록 도전 <span class="laps__note">혼자 한 바퀴</span>']);
     });
 
     it('칸마다 받는 중의 빈 막대(읽어 주는 프로그램에는 「불러오는 중」)와 로그인 전의 빈 랩(–:––.–––, 「기록 없음」)', () => {

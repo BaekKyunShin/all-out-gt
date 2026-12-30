@@ -58,7 +58,8 @@
       })();
     </script>
     <title>ALL OUT GT | 설치 없는 무료 브라우저 레이싱 게임</title>
-    <meta name="description" content="설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임. 낮·노을·비 오는 밤을 골라 실제 차로 달려요." />
+    <!-- 한글 이름은 이 설명과 아래 게임 정보에만 넣는다. 제목과 사이트 이름 후보(WebSite)에는 넣지 않는다(사용자 결정 2026-12-30, site/intro.test.ts). -->
+    <meta name="description" content="ALL OUT GT(올아웃 GT)는 설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임입니다. 실제 브랜드 슈퍼카로 해안·알프스·협곡·도심 서킷을 달립니다." />
     <link rel="canonical" href="https://alloutgt.com/" />
     <!-- 검색 등록 소유 확인. 값은 주소마다 다르다: 네이버는 앞이 새 주소, 뒤가 옛 주소. 구글은 옛 주소의 값이다(새 주소는 DNS의 TXT 레코드로 확인했다). 지우면 등록이 풀린다. -->
     <meta name="google-site-verification" content="WiPIUa3kmb79RZnTtR_wN2tbGqZZvmHjPGqba17EORs" />
@@ -110,8 +111,9 @@
             "@type": "VideoGame",
             "@id": "https://alloutgt.com/#game",
             "name": "ALL OUT GT",
+            "alternateName": "올아웃 GT",
             "url": "https://alloutgt.com/",
-            "description": "설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임. 낮·노을·비 오는 밤을 골라 실제 차로 달려요.",
+            "description": "ALL OUT GT(올아웃 GT)는 설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임입니다. 실제 브랜드 슈퍼카로 해안·알프스·협곡·도심 서킷을 달립니다.",
             "image": "https://alloutgt.com/og-coast-sunset.jpg",
             "screenshot": [
               "https://alloutgt.com/site/sunset-alpine-porsche-1600.webp",
@@ -307,7 +309,7 @@
           <header class="card__head">
             <h2 id="records-title" tabindex="-1" data-records-title>내 기록</h2>
           </header>
-          <!-- 기록은 계정에 남는다(서버 「내 기록」 — site/auth.ts). 서킷마다 레이스 최고 랩과 기록 도전 최고(노면·차 상관없이 가장 빠른 것).
+          <!-- 기록은 계정에 남는다(서버 「내 기록」 — site/auth.ts). 서킷마다 싱글 레이스 최고 랩과 기록 도전 최고(노면·차 상관없이 가장 빠른 것).
                표는 로그인 전·받는 중·로그인 후가 같은 짜임이라 답이 와도 자리가 움직이지 않는다. 칸마다 html[data-auth]에 맞는 것만 보인다(site.css):
                로그인 전 빈 랩, 받는 중 빈 막대, 로그인 후 계정 기록(없는 칸은 빈 랩 — site/main.ts가 채운다).
                줄 이름은 게임 데이터의 서킷 이름에서 「서킷」을 뗀 것(e2e/build.spec.ts), 칸 이름(data-lap)은 site/auth.ts accountLaps와 같다(site/auth.test.ts). -->
@@ -316,7 +318,7 @@
             <thead>
               <tr>
                 <td><span aria-hidden="true">최고 랩</span></td>
-                <th scope="col">레이스 <span class="laps__note">AI와 대결</span></th>
+                <th scope="col">싱글 레이스 <span class="laps__note">AI와 대결</span></th>
                 <th scope="col">기록 도전 <span class="laps__note">혼자 한 바퀴</span></th>
               </tr>
             </thead>
